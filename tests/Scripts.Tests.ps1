@@ -372,6 +372,26 @@ Describe 'azuredeploy.json' {
         $template.parameters.parentDnsZoneResourceGroup.PSObject.Properties.Name | Should -Not -Contain 'defaultValue'
     }
 
+    It 'verlangt eine Abschaltzeit (Standard 1900, leer nicht erlaubt)' {
+        $template.parameters.autoShutdownTime.defaultValue | Should -Be '1900'
+        $template.parameters.autoShutdownTime.minLength | Should -Be 4
+        $template.parameters.autoShutdownTime.maxLength | Should -Be 4
+    }
+
+    It 'bietet die Zeitzone der Abschaltzeit als Auswahl an (Standard W. Europe)' {
+        $timeZone = $template.parameters.autoShutdownTimeZone
+        $timeZone.defaultValue | Should -Be 'W. Europe Standard Time'
+        $timeZone.allowedValues | Should -Contain $timeZone.defaultValue
+        $timeZone.allowedValues | Should -Contain 'UTC'
+        $timeZone.allowedValues | Should -Contain 'GMT Standard Time'
+    }
+
+    It 'erlaubt fuer die Abschaltzeit nur gueltige Windows-Zeitzonen-IDs' -Skip:(-not $isWindowsHost) {
+        foreach ($id in $template.parameters.autoShutdownTimeZone.allowedValues) {
+            { [TimeZoneInfo]::FindSystemTimeZoneById($id) } | Should -Not -Throw -Because $id
+        }
+    }
+
     It 'trennt SMTP von HTTP/HTTPS in der NSG' {
         $templateText | Should -Match "'name', 'Allow-Exchange-Web'"
         $templateText | Should -Match "'name', 'Allow-Exchange-SMTP'"
@@ -856,6 +876,21 @@ Describe 'infra/main.bicep' {
         $shutdownModules | Should -Not -BeNullOrEmpty
         foreach ($module in $shutdownModules) {
             $module | Should -Not -Match 'names\.dcVm\b'
+        }
+    }
+
+    It 'legt den Auto-Shutdown immer an (nicht abschaltbar) mit waehlbarer Zeitzone' {
+        $shutdownModules | Should -HaveCount 4
+        ($shutdownModules -match 'names\.exchangeVm') | Should -Match "auto-shutdown\.bicep' = \{"
+        foreach ($module in $shutdownModules) {
+            $module | Should -Not -Match 'empty\(autoShutdownTime\)'
+            $module | Should -Match 'timeZoneId: autoShutdownTimeZone'
+        }
+    }
+
+    It 'legt den Auto-Shutdown erst nach dem letzten Deployment-Schritt an (lab-finalize)' {
+        foreach ($module in $shutdownModules) {
+            $module | Should -Match 'dependsOn: \[\s*labFinalize\s*\]'
         }
     }
 }

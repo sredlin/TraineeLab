@@ -30,7 +30,8 @@ Prerequisites, parameters and first steps after the deployment. Placeholders: `<
    | `parentDnsZoneResourceGroup` | yes | Resource group `<zone-rg>` of the parent zone, name provided by the trainer |
    | `exchangePublishedSourcePrefix` | no | Source for 443/80, empty = same as RDP |
    | `smtpSourcePrefix` | no | Source for 25, empty = same as 443/80. For inbound mail, set to `Internet` only after the update run |
-   | `autoShutdownTime` | no | Daily shutdown of Exchange VM, client, file server and second DC (`HHmm`), default `1900`, empty = off |
+   | `autoShutdownTime` | yes | Daily shutdown of Exchange VM, client, file server and second DC (`HHmm`), default `1900`, cannot be turned off |
+   | `autoShutdownTimeZone` | no | Time zone of the shutdown time as a Windows ID, default `W. Europe Standard Time`. Choice of common time zones worldwide, including `GMT Standard Time` and `UTC`. Azure handles daylight saving time. Cities per ID: [Microsoft – Default Time Zones](https://learn.microsoft.com/windows-hardware/manufacture/desktop/default-time-zones) |
    | `deploySecondDc` | no | Deploy a second domain controller `<K>-DC02`, default `false` |
    | `deployClient` | no | Deploy the Windows 11 client `<K>-CL01`, default `true` |
    | `officeProductId` | no | `O365ProPlusRetail` (default, Apps for enterprise) or `O365BusinessRetail` (Apps for business) |

@@ -12,10 +12,13 @@ param tags object
 @description('Name der bestehenden VM.')
 param vmName string
 
-@description('Uhrzeit des Herunterfahrens im Format HHmm (W. Europe Standard Time).')
+@description('Uhrzeit des Herunterfahrens im Format HHmm (Zeitzone timeZoneId).')
 @minLength(4)
 @maxLength(4)
 param shutdownTime string
+
+@description('Windows-Zeitzonen-ID der Uhrzeit, z. B. W. Europe Standard Time. Die Sommerzeit rechnet Azure mit.')
+param timeZoneId string
 
 resource vm 'Microsoft.Compute/virtualMachines@2025-04-01' existing = {
   name: vmName
@@ -31,7 +34,7 @@ resource schedule 'Microsoft.DevTestLab/schedules@2018-09-15' = {
     dailyRecurrence: {
       time: shutdownTime
     }
-    timeZoneId: 'W. Europe Standard Time'
+    timeZoneId: timeZoneId
     targetResourceId: vm.id
     notificationSettings: {
       status: 'Disabled'

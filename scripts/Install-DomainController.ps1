@@ -176,7 +176,7 @@ function Test-CbsRebootPending {
 }
 
 function Initialize-RegionalSetting {
-    # Gebietsschema der Lab-Sprache. Zeitzone immer W. Europe (Auto-Shutdown, Wartung). Englisch mit deutschem
+    # Gebietsschema der Lab-Sprache. Zeitzone immer W. Europe (Wartungszeiten). Englisch mit deutschem
     # Tastaturlayout, weil die Azubis an deutschen Tastaturen sitzen.
     $setting = @{
         de = @{ Culture = 'de-DE'; GeoId = 94; InputMethod = '0407:00000407' }
