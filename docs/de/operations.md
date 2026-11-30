@@ -34,6 +34,8 @@ az vm deallocate -g rg-exlab-<k> -n vm-<k>-ex01
 az vm deallocate -g rg-exlab-<k> -n vm-<k>-dc02
 ```
 
+Nicht im Gast herunterfahren (Startmenü, `shutdown.exe`): Die VM steht dann auf *Beendet*, bleibt aber zugeordnet, und die Compute-Kosten laufen weiter. Kostenlos (bis auf die Disks) ist nur *Beendet (Zuordnung aufgehoben)* nach *Beenden* im Portal, `az vm deallocate` oder dem Auto-Shutdown.
+
 Der Fileserver hat keine Public IP. RDP geht vom Client aus auf `<K>-FS01` (Remote Desktop Manager, siehe unten).
 
 Nach dem Start braucht Exchange einige Minuten, bis alle Dienste laufen. OWA meldet bis dahin Fehler 500 oder 503.

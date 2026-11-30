@@ -42,8 +42,55 @@ param exchangePublishedSourcePrefix string = ''
 @description('Quelle fuer SMTP (Port 25) auf den Exchange-Server. Leer = wie HTTP/HTTPS. Fuer eingehende Mails aus dem Internet erst nach dem Update-Lauf auf "Internet" stellen.')
 param smtpSourcePrefix string = ''
 
-@description('Taegliches automatisches Herunterfahren der Exchange-VM im Format HHmm (W. Europe Standard Time). Leer = aus. Der DC wird bewusst nie automatisch deallokiert.')
+@description('Taegliches automatisches Herunterfahren und Deallokieren von Exchange-VM, zweitem DC, Client und Fileserver im Format HHmm (Zeitzone autoShutdownTimeZone). Pflicht, nicht abschaltbar. Der erste DC wird bewusst nie automatisch deallokiert.')
+@minLength(4)
+@maxLength(4)
 param autoShutdownTime string = '1900'
+
+@description('Zeitzone der Abschaltzeit als Windows-Zeitzonen-ID, die Sommerzeit rechnet Azure mit. Staedte je ID: https://learn.microsoft.com/windows-hardware/manufacture/desktop/default-time-zones')
+@allowed([
+  'Hawaiian Standard Time' // UTC-10 Hawaii
+  'Alaskan Standard Time' // UTC-09 Alaska
+  'Pacific Standard Time' // UTC-08 Pacific Time (US & Canada)
+  'US Mountain Standard Time' // UTC-07 Arizona
+  'Mountain Standard Time' // UTC-07 Mountain Time (US & Canada)
+  'Central Standard Time' // UTC-06 Central Time (US & Canada)
+  'Central Standard Time (Mexico)' // UTC-06 Guadalajara, Mexico City, Monterrey
+  'Eastern Standard Time' // UTC-05 Eastern Time (US & Canada)
+  'SA Pacific Standard Time' // UTC-05 Bogota, Lima, Quito
+  'Atlantic Standard Time' // UTC-04 Atlantic Time (Canada)
+  'E. South America Standard Time' // UTC-03 Brasilia
+  'Argentina Standard Time' // UTC-03 Buenos Aires
+  'UTC' // UTC
+  'GMT Standard Time' // UTC+00 Dublin, Edinburgh, Lisbon, London
+  'Greenwich Standard Time' // UTC+00 Monrovia, Reykjavik
+  'W. Europe Standard Time' // UTC+01 Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna
+  'Central Europe Standard Time' // UTC+01 Belgrade, Bratislava, Budapest, Ljubljana, Prague
+  'Romance Standard Time' // UTC+01 Brussels, Copenhagen, Madrid, Paris
+  'Central European Standard Time' // UTC+01 Sarajevo, Skopje, Warsaw, Zagreb
+  'W. Central Africa Standard Time' // UTC+01 West Central Africa
+  'GTB Standard Time' // UTC+02 Athens, Bucharest
+  'FLE Standard Time' // UTC+02 Helsinki, Kyiv, Riga, Sofia, Tallinn, Vilnius
+  'E. Europe Standard Time' // UTC+02 Chisinau
+  'Israel Standard Time' // UTC+02 Jerusalem
+  'Egypt Standard Time' // UTC+02 Cairo
+  'South Africa Standard Time' // UTC+02 Harare, Pretoria
+  'Turkey Standard Time' // UTC+03 Istanbul
+  'Russian Standard Time' // UTC+03 Moscow, St. Petersburg
+  'Arab Standard Time' // UTC+03 Kuwait, Riyadh
+  'E. Africa Standard Time' // UTC+03 Nairobi
+  'Arabian Standard Time' // UTC+04 Abu Dhabi, Muscat
+  'Pakistan Standard Time' // UTC+05 Islamabad, Karachi
+  'India Standard Time' // UTC+05:30 Chennai, Kolkata, Mumbai, New Delhi
+  'SE Asia Standard Time' // UTC+07 Bangkok, Hanoi, Jakarta
+  'China Standard Time' // UTC+08 Beijing, Hong Kong
+  'Singapore Standard Time' // UTC+08 Kuala Lumpur, Singapore
+  'Tokyo Standard Time' // UTC+09 Osaka, Sapporo, Tokyo
+  'Korea Standard Time' // UTC+09 Seoul
+  'AUS Eastern Standard Time' // UTC+10 Canberra, Melbourne, Sydney
+  'New Zealand Standard Time' // UTC+12 Auckland, Wellington
+])
+param autoShutdownTimeZone string = 'W. Europe Standard Time'
 
 @description('Uebergeordnete oeffentliche DNS-Zone fuer die Subdomain-Delegation (Name vom Ausbilder). Wird angelegt, falls sie fehlt; eine bestehende Zone bleibt unveraendert.')
 param parentDnsZoneName string
@@ -500,60 +547,63 @@ module labFinalize 'modules/lab-finalize.bicep' = {
   ]
 }
 
-// Erst nach der Installation, damit der Schedule das Exchange-Setup nicht unterbricht.
-module exchangeShutdown 'modules/auto-shutdown.bicep' = if (!empty(autoShutdownTime)) {
+// Auto-Shutdown erst als letzter Schritt nach lab-finalize: Ein spaet gestartetes Deployment wird nicht mitten in
+// der Einrichtung abgeschaltet, die erste Abschaltung ist dann am Folgetag. Nacharbeiten im Gast (Update-Laeufe,
+// Beispieldokumente) setzen nach einer Abschaltung beim naechsten Start fort.
+module exchangeShutdown 'modules/auto-shutdown.bicep' = {
   name: 'auto-shutdown-${names.exchangeVm}'
   params: {
     location: location
     tags: allTags
     vmName: names.exchangeVm
     shutdownTime: autoShutdownTime
+    timeZoneId: autoShutdownTimeZone
   }
   dependsOn: [
-    exchangeInstall
+    labFinalize
   ]
 }
 
 // DC02 darf deallokiert werden: Beim Start holt er sich SYSVOL vom durchlaufenden ersten DC.
-module secondDcShutdown 'modules/auto-shutdown.bicep' = if (deploySecondDc && !empty(autoShutdownTime)) {
+module secondDcShutdown 'modules/auto-shutdown.bicep' = if (deploySecondDc) {
   name: 'auto-shutdown-${names.dc2Vm}'
   params: {
     location: location
     tags: allTags
     vmName: names.dc2Vm
     shutdownTime: autoShutdownTime
+    timeZoneId: autoShutdownTimeZone
   }
   dependsOn: [
-    exchangeInstall
-    secondDomainController
+    labFinalize
   ]
 }
 
-module clientShutdown 'modules/auto-shutdown.bicep' = if (deployClient && !empty(autoShutdownTime)) {
+module clientShutdown 'modules/auto-shutdown.bicep' = if (deployClient) {
   name: 'auto-shutdown-${names.clientVm}'
   params: {
     location: location
     tags: allTags
     vmName: names.clientVm
     shutdownTime: autoShutdownTime
+    timeZoneId: autoShutdownTimeZone
   }
   dependsOn: [
-    exchangeInstall
-    clientJoin
+    labFinalize
   ]
 }
 
-module fileServerShutdown 'modules/auto-shutdown.bicep' = if (deployFileServer && !empty(autoShutdownTime)) {
+module fileServerShutdown 'modules/auto-shutdown.bicep' = if (deployFileServer) {
   name: 'auto-shutdown-${names.fsVm}'
   params: {
     location: location
     tags: allTags
     vmName: names.fsVm
     shutdownTime: autoShutdownTime
+    timeZoneId: autoShutdownTimeZone
   }
   dependsOn: [
-    exchangeInstall
-    fileServerJoin
+    labFinalize
   ]
 }
 

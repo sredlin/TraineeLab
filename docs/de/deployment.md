@@ -30,7 +30,8 @@ Voraussetzungen, Parameter und erste Schritte nach dem Deployment. Platzhalter: 
    | `parentDnsZoneResourceGroup` | ja | Ressourcengruppe `<zone-rg>` der übergeordneten Zone, Name vom Ausbilder |
    | `exchangePublishedSourcePrefix` | nein | Quelle für 443/80, leer = wie RDP |
    | `smtpSourcePrefix` | nein | Quelle für 25, leer = wie 443/80. Für eingehende Mails erst nach dem Update-Lauf auf `Internet` stellen |
-   | `autoShutdownTime` | nein | tägliches Herunterfahren von Exchange-VM, Client, Fileserver und zweitem DC (`HHmm`), Standard `1900`, leer = aus |
+   | `autoShutdownTime` | ja | tägliches Herunterfahren von Exchange-VM, Client, Fileserver und zweitem DC (`HHmm`), Standard `1900`, nicht abschaltbar |
+   | `autoShutdownTimeZone` | nein | Zeitzone der Abschaltzeit als Windows-ID, Standard `W. Europe Standard Time`. Auswahl gängiger Zeitzonen weltweit, u. a. `GMT Standard Time` und `UTC`. Die Sommerzeit rechnet Azure mit. Städte je ID: [Microsoft – Default Time Zones](https://learn.microsoft.com/windows-hardware/manufacture/desktop/default-time-zones) |
    | `deploySecondDc` | nein | zweiten Domain Controller `<K>-DC02` bereitstellen, Standard `false` |
    | `deployClient` | nein | Windows-11-Client `<K>-CL01` bereitstellen, Standard `true` |
    | `officeProductId` | nein | `O365ProPlusRetail` (Standard, Apps for enterprise) oder `O365BusinessRetail` (Apps for business) |
