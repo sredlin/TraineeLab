@@ -34,6 +34,8 @@ az vm deallocate -g rg-exlab-<k> -n vm-<k>-ex01
 az vm deallocate -g rg-exlab-<k> -n vm-<k>-dc02
 ```
 
+Do not shut down from inside the guest (Start menu, `shutdown.exe`): the VM then shows *Stopped* but stays allocated, and compute charges continue. Only *Stopped (deallocated)* after *Stop* in the portal, `az vm deallocate` or the auto-shutdown is free (except for the disks).
+
 The file server has no public IP. RDP to `<K>-FS01` works from the client (Remote Desktop Manager, see below).
 
 After start-up, Exchange needs a few minutes until all services are running. Until then OWA reports error 500 or 503.
