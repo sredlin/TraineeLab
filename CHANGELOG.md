@@ -25,6 +25,10 @@ The history starts with the rebuild on 2026-11-22. The earlier Exchange 2016 lab
 
 - **Breaking:** the German documentation `docs/de/` and the German part of the readme. Links to `docs/de/…` or `docs/en/…` no longer work; use `docs/…` ([#7](https://github.com/sredlin/TraineeLab/pull/7)).
 
+### Fixed
+
+- The architecture documentation states the Let's Encrypt limits correctly: 50 certificates per registered domain and 5 per lab within 7 days ([#10](https://github.com/sredlin/TraineeLab/pull/10)).
+
 ## 2026-11-30
 
 ### Changed
