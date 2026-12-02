@@ -29,6 +29,7 @@ Invoke-Pester -Path tests
 - Public repository: never write the real parent DNS zone name (use `lab.example.com` or `<zone>`), subscription or tenant IDs, real e-mail or IP addresses.
 - Fictional data only from reserved ranges: RFC 2606 domains, Bundesnetzagentur drama numbers (DE), Ofcom drama numbers (UK).
 - The lab is in development: removed or renamed parameters get no compatibility aliases.
+- `CHANGELOG.md`: every noticeable change gets an entry under its merge date (Added, Changed, Removed, Fixed; **Breaking:** for removed, renamed or newly required parameters and changed behaviour). Tests, CI and maintainer tooling alone need none.
 - Conventional Commits in English. Default branch is `main`; merging to `main` is a release, because the Deploy to Azure button loads `azuredeploy.json` from `main`.
 - Changes reach `main` only through a pull request with green CI, merged with `gh pr merge --merge` (a ruleset enforces this). For this repository this replaces the local merge through a temporary worktree; pushing the branch, opening and merging the pull request still need the maintainer's explicit approval.
 
