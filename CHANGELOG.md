@@ -14,6 +14,7 @@ The history starts with the rebuild on 2026-11-22. The earlier Exchange 2016 lab
 - Checks of the documentation in every pull request: links, anchors and language layout ([#8](https://github.com/sredlin/TraineeLab/pull/8)). Dependabot proposes updates of the GitHub Actions once a month.
 - This changelog.
 - Claude Code configuration for maintainers: a lifecycle reviewer and a training designer with their skills; the training content criteria live there.
+- Trainer guide: prepare labs for a group of trainees (parent DNS zone with delete lock and CAA, resource providers, region, vCPU and public IP quota, roles and their reach, demo tenants, costs), check all labs and orphaned delegations, and remove them at the end ([#10](https://github.com/sredlin/TraineeLab/pull/10)).
 
 ### Changed
 
@@ -23,6 +24,10 @@ The history starts with the rebuild on 2026-11-22. The earlier Exchange 2016 lab
 ### Removed
 
 - **Breaking:** the German documentation `docs/de/` and the German part of the readme. Links to `docs/de/…` or `docs/en/…` no longer work; use `docs/…` ([#7](https://github.com/sredlin/TraineeLab/pull/7)).
+
+### Fixed
+
+- The architecture documentation states the Let's Encrypt limits correctly: 50 new certificates per registered domain and 5 per lab within 7 days ([#10](https://github.com/sredlin/TraineeLab/pull/10)).
 
 ## 2026-11-30
 

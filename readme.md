@@ -137,6 +137,7 @@ Budgets, early shutdown and removal: [Operations](docs/operations.md#keep-an-eye
 | Document | For | Contents |
 | --- | --- | --- |
 | [Deployment](docs/deployment.md) | anyone setting up a lab | prerequisites, permissions, licences, parameters, duration, first steps |
+| [Trainer guide](docs/trainer.md) | trainers | prepare labs for a group of trainees, check them and remove them at the end |
 | [Architecture](docs/architecture.md) | Microsoft enthusiasts, the technically curious | design, network, servers, sequence and logs, supportability, certificate |
 | [Operations](docs/operations.md) | trainees, trainers | start and stop, new IP address, check the lab, file server, costs, removal |
 | [Troubleshooting](docs/troubleshooting.md) | trainees, trainers | help when something does not work |
