@@ -27,7 +27,7 @@ The history starts with the rebuild on 2026-11-22. The earlier Exchange 2016 lab
 
 ### Fixed
 
-- The architecture documentation states the Let's Encrypt limits correctly: 50 certificates per registered domain and 5 per lab within 7 days ([#10](https://github.com/sredlin/TraineeLab/pull/10)).
+- The architecture documentation states the Let's Encrypt limits correctly: 50 new certificates per registered domain and 5 per lab within 7 days ([#10](https://github.com/sredlin/TraineeLab/pull/10)).
 
 ## 2026-11-30
 

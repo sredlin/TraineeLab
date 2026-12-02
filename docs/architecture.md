@@ -99,7 +99,7 @@ Status from outside: `az vm run-command show -g <rg> --vm-name vm-<k>-ex01 --nam
 
 The wildcard certificate `*.<k>.<zone>` comes from Let's Encrypt. The DNS challenge uses the managed identity of the Exchange VM, which only has *DNS Zone Contributor* on its own zone. The files are in `C:\Certificates`, readable by administrators only. The PFX password is the Posh-ACME default `poshacme`.
 
-- Valid for 90 days. Within 7 days, Let's Encrypt issues at most 50 certificates for the registered domain of `<zone>` (for `lab.example.com` that is `example.com`), shared by all trainees and any other certificates of that domain, and at most 5 for the same lab. For test deployments, set `letsEncryptStaging = true`. Details in the [Trainer guide](trainer.md#parent-dns-zone).
+- Valid for 90 days. Within 7 days, Let's Encrypt issues at most 50 certificates for new names in the registered domain of `<zone>` (for `lab.example.com` that is `example.com`), shared by all trainees and other new certificates of that domain, and at most 5 for the same lab; a rebuild with the same initials only counts against the 5. For test deployments, set `letsEncryptStaging = true`. Details in the [Trainer guide](trainer.md#parent-dns-zone).
 - **Automatic renewal:** The task `ExchangeLab-Maintenance` (daily at 12:00, after start-up if the VM was off) renews the certificate when it is due and binds it to IIS and SMTP. The same task deletes IIS and Exchange diagnostic logs older than 14 days. Message tracking logs are left untouched.
 - Renew manually if the task fails (on the Exchange server, PowerShell as administrator):
 
