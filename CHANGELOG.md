@@ -20,6 +20,7 @@ The history starts with the rebuild on 2026-11-22. The earlier Exchange 2016 lab
 
 - The documentation is English only: `docs/en/` moved to `docs/`, the development guide became `CONTRIBUTING.md`, and the rules for the text corpus are in English ([#7](https://github.com/sredlin/TraineeLab/pull/7)). German and English remain in the lab data (`labLanguage`) and, in the future, in the training content under `training/de` and `training/en`.
 - Changes reach `main` only through pull requests with green CI ([#7](https://github.com/sredlin/TraineeLab/pull/7)).
+- The deployment form in the Azure portal is in English: all parameter descriptions and the template's name and description ([#11](https://github.com/sredlin/TraineeLab/pull/11)).
 
 ### Removed
 
