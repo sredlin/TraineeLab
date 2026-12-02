@@ -18,6 +18,7 @@ Trainee Lab builds the IT of a fictional company in Azure, fully set up: Active 
 - [Quick start](#quick-start)
 - [Costs](#costs)
 - [Documentation](#documentation)
+- [Contribute](#contribute)
 - [Support the project](#support-the-project)
 - [Licence](#licence)
 
@@ -139,8 +140,12 @@ Budgets, early shutdown and removal: [Operations](docs/operations.md#keep-an-eye
 | [Architecture](docs/architecture.md) | Microsoft enthusiasts, the technically curious | design, network, servers, sequence and logs, supportability, certificate |
 | [Operations](docs/operations.md) | trainees, trainers | start and stop, new IP address, check the lab, file server, costs, removal |
 | [Troubleshooting](docs/troubleshooting.md) | trainees, trainers | help when something does not work |
-| [Development](docs/development.md) | contributors | repository layout, build, tests, acceptance |
+| [Contributing](CONTRIBUTING.md) | contributors | how to take part, project rules, build, tests, acceptance |
 | [Text corpus](scripts/data/README.md) | contributors | rules for the sample documents |
+
+## Contribute
+
+Bug reports, ideas, documentation, training content and code are welcome, in English or German. How to take part: [Contributing](CONTRIBUTING.md). Please report security problems privately as described in the [security policy](.github/SECURITY.md).
 
 ## Support the project
 
