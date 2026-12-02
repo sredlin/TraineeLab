@@ -21,7 +21,7 @@ TraineeLab is maintained by one volunteer. Reports are handled on a best-effort 
 TraineeLab is a training environment that runs in your own Azure subscription. Its security boundary is network access:
 
 - Only the Exchange server and the Windows 11 client have public IP addresses. Domain controllers and the file server have none.
-- Remote Desktop is only allowed from the source the operator sets as the allowed RDP source when deploying. A wildcard is not accepted.
+- Remote Desktop is only allowed from the source the operator sets when deploying. The documentation asks for a single address, such as the operator's own public IP address. The template does not yet reject a wildcard or `Internet`; choosing such a source is the operator's responsibility.
 - Exchange (HTTP/HTTPS and SMTP) is published **without a web application firewall** and is protected only by restricting the source address. By default it uses the same source as Remote Desktop; the operator can open it to the internet through deployment parameters.
 
 **In scope**, for example:
@@ -41,6 +41,6 @@ TraineeLab is a training environment that runs in your own Azure subscription. I
 ## Running the lab safely
 
 - Keep the allowed source as narrow as possible, ideally your own public IP address.
-- Open Exchange to the internet only for as long as an exercise needs it; see [Deployment](../docs/deployment.md#after-the-deployment).
+- Open Exchange to the internet only for as long as an exercise needs it; see [Deployment](https://github.com/sredlin/TraineeLab/blob/main/docs/deployment.md#after-the-deployment).
 - After the first automatic update run, installing updates is the administrators' job, as in a real company.
-- When you remove a lab, always remove its DNS delegation as well, otherwise the subdomain can be taken over; see [Operations](../docs/operations.md#remove-the-lab).
+- When you remove a lab, always remove its DNS delegation as well, otherwise the subdomain can be taken over; see [Operations](https://github.com/sredlin/TraineeLab/blob/main/docs/operations.md#remove-the-lab).
