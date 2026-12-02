@@ -76,7 +76,7 @@ Try the generator locally (Windows PowerShell 5.1, without Azure):
 
 ## Checks
 
-The CI runs the same checks on Linux with pwsh 7 and on Windows PowerShell 5.1. `tests/Haertung.Tests.ps1` covers the error classes found in test deployments: Run Command parameters against the scripts, arguments of scheduled tasks, format strings of the lab info, stderr of native commands under 5.1, time limits, DPAPI.
+The CI runs the same checks on Linux with pwsh 7 and on Windows PowerShell 5.1. `tests/Haertung.Tests.ps1` covers the error classes found in test deployments: Run Command parameters against the scripts, arguments of scheduled tasks, format strings of the lab info, stderr of native commands under 5.1, time limits, DPAPI. `tests/Docs.Tests.ps1` checks the relative links and anchors in all Markdown files, links to this repository and its issue and pull request templates, and the language layout: German and English folders only in `scripts/data` and `training`, and mirrored training content in `training/de` and `training/en`.
 
 ```powershell
 'scripts', 'tools' | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 }
