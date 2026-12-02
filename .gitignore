@@ -4,3 +4,7 @@
 
 # Lokale Parameterdateien mit Passwoertern
 *.parameters.local.json
+
+# Persoenliche Claude-Code-Einstellungen
+.claude/settings.local.json
+CLAUDE.local.md
