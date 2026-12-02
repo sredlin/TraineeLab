@@ -2,7 +2,7 @@
 
 How to prepare labs for a group of trainees, check them and remove them at the end of the training. This guide is for the trainer who manages the Azure subscription. What trainees do themselves is in [Deployment](deployment.md), day-to-day operation in [Operations](operations.md).
 
-Placeholders: `<k>` = a trainee's initials (3 letters, lower case), `<zone>` = the parent DNS zone, for example `lab.example.com`, `<zone-rg>` = its resource group, `<region>` = the Azure region of the labs, `<upn>` = a trainee's sign-in name in the tenant of the subscription. The Azure CLI commands run in [Azure Cloud Shell](https://shell.azure.com) (Bash) or locally.
+Placeholders: `<k>` = a trainee's initials (3 letters, lower case), `<zone>` = the parent DNS zone, for example `lab.example.com`, `<zone-rg>` = its resource group, `<region>` = the Azure region of the labs, `<upn>` = a trainee's sign-in name in the tenant of the subscription. The commands run in [Azure Cloud Shell](https://shell.azure.com); the Bash examples also run in a local Linux or WSL shell with Azure CLI (Git Bash on Windows adds a carriage return to the CLI output and breaks the loops).
 
 ## Checklist
 
@@ -29,7 +29,13 @@ Every lab gets the public subdomain `<k>.<zone>` for mail and its Let's Encrypt 
 
 2. Delegate `<zone>`: enter the four name servers as NS records at your registrar or in the zone above it (for `lab.example.com` in `example.com`).
 3. Check that `nslookup -type=NS <zone>` returns the Azure name servers.
-4. Protect the zone against deletion with a *CanNotDelete* lock on its SOA record set ([Microsoft](https://learn.microsoft.com/azure/dns/dns-protect-zones-recordsets#protecting-against-zone-deletion)). Trainees with *DNS Zone Contributor* cannot remove the lock, and their deployments can still add NS records. Run this in Cloud Shell (PowerShell):
+4. If the domain above has CAA records (`nslookup -type=CAA example.com`), Let's Encrypt only issues certificates that they allow. Allow Let's Encrypt for the lab zone in that case:
+
+   ```bash
+   az network dns record-set caa add-record -g <zone-rg> -z <zone> -n @ --flags 0 --tag issue --value letsencrypt.org
+   ```
+
+5. Protect the zone against deletion with a *CanNotDelete* lock on its SOA record set ([Microsoft](https://learn.microsoft.com/azure/dns/dns-protect-zones-recordsets#protecting-against-zone-deletion)). Trainees with *DNS Zone Contributor* cannot remove the lock, and their deployments can still add NS records. Run this in Cloud Shell (PowerShell):
 
    ```powershell
    New-AzResourceLock -LockLevel CanNotDelete -LockName protect-parent-zone -ResourceName '<zone>/@' `
@@ -38,11 +44,17 @@ Every lab gets the public subdomain `<k>.<zone>` for mail and its Let's Encrypt 
 
 If the zone is missing, the first deployment creates it, but without the delegation the Let's Encrypt certificate fails. So create it beforehand.
 
-**Let's Encrypt limits:** Let's Encrypt issues at most 50 certificates per registered domain and at most 5 for the same set of names, each within 7 days ([rate limits](https://letsencrypt.org/docs/rate-limits/)). For `lab.example.com` the registered domain is `example.com`, so all trainees share the 50 certificates, together with any other Let's Encrypt certificates of that domain. Every new lab requests a certificate, including a rebuild after deleting the lab. For large groups, spread the first deployments over several days, and use `letsEncryptStaging = true` for test deployments. After five certificates for the same lab within 7 days, Let's Encrypt issues no further one; until the window has passed, the trainee deploys with `letsEncryptStaging = true`.
+**Let's Encrypt limits** ([rate limits](https://letsencrypt.org/docs/rate-limits/)): within 7 days, Let's Encrypt issues at most 50 certificates for new names per registered domain and at most 5 for the same names. For `lab.example.com` the registered domain is `example.com`, so the first certificates of all trainees share the 50, together with new certificates for other names in that domain. With more than about 40 trainees, spread the first deployments over several days. Every new lab requests a certificate, also a rebuild after deleting the lab; a rebuild with the same initials does not count against the 50, but against the 5 for that lab. After that, one more certificate becomes possible about every 34 hours; until then the trainee deploys with `letsEncryptStaging = true`. Use this setting for test deployments anyway.
 
 ## Subscription, region and quota
 
 - **One subscription for the group, one resource group per trainee.** Trainees need no permissions on the subscription. A lab runs in the region of its resource group.
+- **Resource providers:** trainees cannot register resource providers, and without `Microsoft.DevTestLab` the auto-shutdown at the end of the deployment fails. Register them once per subscription:
+
+  ```bash
+  for rp in Microsoft.Compute Microsoft.Network Microsoft.DevTestLab; do az provider register -n $rp --wait; done
+  ```
+
 - **Region:** choose a region that offers all VM sizes of the lab (see [Architecture](architecture.md#resources)). The lab uses no availability zones. A size that shows `NotAvailableForSubscription` for the whole region cannot be deployed:
 
   ```bash
@@ -60,8 +72,11 @@ If the zone is missing, the first deployment creates it, but without the delegat
   | DSv5 family (file server while it generates the sample data) | 4 | 4 |
   | BSv2 family (file server afterwards) | 2 | 2 |
   | Total regional vCPUs | 12 | 14 |
+  | Standard public IP addresses (Exchange, client) | 2 | 2 |
 
-  The DSv5 quota is free again once a file server has shrunk itself, so staggered deployments need less of it. Without the client, subtract 2 from the BS family and the total. Check the current usage with `az vm list-usage -l <region> -o table` and request more in good time: [Increase VM-family vCPU quotas](https://learn.microsoft.com/azure/quotas/per-vm-quota-requests).
+  The DSv5 quota is free again once a file server has shrunk to `Standard_B2s_v2`, so staggered deployments need less of it. If the hardware cluster does not offer that size, the file server takes `Standard_D2s_v5` and keeps 2 DSv5 vCPUs; plan some reserve. Without the client, subtract 2 vCPUs from the BS family and the total and 1 public IP address. Check the current usage with `az vm list-usage -l <region> -o table` and request more in good time: [Increase VM-family vCPU quotas](https://learn.microsoft.com/azure/quotas/per-vm-quota-requests).
+
+  Standard public IP addresses are limited per region as well, by default to 10 for most subscription types and 20 for pay-as-you-go ([Microsoft](https://learn.microsoft.com/azure/azure-resource-manager/management/azure-subscription-service-limits#azure-networking-limits)). Check with `az network list-usages -l <region> -o table` and request more through a [networking quota request](https://learn.microsoft.com/azure/quotas/networking-quota-requests).
 
 ## Prepare each trainee
 
@@ -87,7 +102,7 @@ If the zone is missing, the first deployment creates it, but without the delegat
 
 **Reach of the roles:**
 
-- **Owner** also lets the trainee grant other people access to their resource group. If you do not want that, assign *Contributor* plus *Role Based Access Control Administrator* with a condition that only allows the roles *DNS Zone Contributor* and *Virtual Machine Contributor* ([delegate with conditions](https://learn.microsoft.com/azure/role-based-access-control/delegate-role-assignments-portal)). This variant is not covered by the acceptance tests of the lab.
+- **Owner** also lets the trainee grant other people access to their resource group. If you do not want that, assign *Contributor* plus *Role Based Access Control Administrator* with the condition template *Constrain roles and principal types*: roles *DNS Zone Contributor* and *Virtual Machine Contributor*, principal type service principals ([delegate with conditions](https://learn.microsoft.com/azure/role-based-access-control/delegate-role-assignments-portal)). Trainees can then only give these two roles to service principals, such as the managed identities of the lab. This variant is not covered by the acceptance tests of the lab.
 - **DNS Zone Contributor** on `<zone-rg>` covers every zone and record set in that resource group: a trainee can change or delete the delegations of other trainees. A narrower scope does not work, because the template deploys the delegation into `<zone-rg>`. The lock from [Parent DNS zone](#parent-dns-zone) protects the zone itself; the activity log of `<zone-rg>` shows who changed what, and [Check the labs](#check-the-labs) finds orphaned delegations.
 
 ## Hand over
@@ -97,7 +112,7 @@ Each trainee receives:
 - the initials `<k>` and the resource group `rg-exlab-<k>`,
 - `<zone>` and `<zone-rg>` for the parameters `parentDnsZoneName` and `parentDnsZoneResourceGroup`,
 - the account of their demo tenant,
-- the agreed shutdown time, if it differs from the default 19:00.
+- the agreed shutdown time and its time zone (`autoShutdownTime`, `autoShutdownTimeZone`), if they differ from the defaults 19:00 and `W. Europe Standard Time`.
 
 Trainees set their own passwords and their own public IP address and follow [Deployment](deployment.md). A deployment takes several hours including the background work, so it is best started in the morning.
 
@@ -105,7 +120,7 @@ Trainees set their own passwords and their own public IP address and follow [Dep
 
 - The main items are listed in [Operations](operations.md#keep-an-eye-on-costs). Estimate the costs with the [Azure pricing calculator](https://azure.microsoft.com/pricing/calculator/) and the sizes from [Architecture](architecture.md#resources): VMs only cost money while they run (the first DC always runs, the other VMs until the shutdown time), disks and public IP addresses also while the VMs are deallocated.
 - Create a budget for the subscription with alerts, for example at 80 % of the planned amount ([Create a budget](https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets)). A budget only sends alerts; it does not stop any VM.
-- Agree a shutdown time (`autoShutdownTime`) that matches the training hours.
+- Agree a shutdown time and time zone that match the training hours (see [Hand over](#hand-over)).
 - Remove labs that are no longer needed.
 
 ## Check the labs
@@ -120,18 +135,19 @@ Check all labs with `tools/Test-LabDeployment.ps1` from a clone of this reposito
 
 ```powershell
 foreach ($k in 'abc', 'def', 'ghi') {
-    ./tools/Test-LabDeployment.ps1 -ResourceGroup "rg-exlab-$k"
-    "rg-exlab-$k`: exit code $LASTEXITCODE"
+    try { ./tools/Test-LabDeployment.ps1 -ResourceGroup "rg-exlab-$k"; $result = "exit code $LASTEXITCODE" }
+    catch { $result = "not checked: $_" }
+    "rg-exlab-$k`: $result"
 }
 ```
 
-Exit code 0 means the lab is complete; what the tool checks and what 1 and 2 mean is in [Operations](operations.md#check-the-lab). Stopped VMs are reported as `PENDING`.
+Exit code 0 means the lab is complete; what the tool checks and what 1 and 2 mean is in [Operations](operations.md#check-the-lab). Stopped VMs are reported as `PENDING`, a resource group without a lab as *not checked*.
 
-Orphaned delegations, that is NS records without a lab, can be taken over by someone else (subdomain takeover). Find them:
+Orphaned delegations, that is NS records whose lab zone no longer exists, can be taken over by someone else (subdomain takeover). Find them:
 
 ```bash
 for k in $(az network dns record-set ns list -g <zone-rg> -z <zone> --query "[?name!='@'].name" -o tsv); do
-  [ "$(az group exists -n rg-exlab-$k)" = true ] || echo "orphaned delegation: $k"
+  az network dns zone show -g rg-exlab-$k -n $k.<zone> -o none 2>/dev/null || echo "orphaned delegation: $k"
 done
 ```
 
@@ -149,4 +165,4 @@ done
 az role assignment delete --assignee '<upn>' --role "DNS Zone Contributor" --scope "$(az group show -n <zone-rg> --query id -o tsv)"
 ```
 
-Run the last command once per trainee. Afterwards, check with the loop from [Check the labs](#check-the-labs) that no delegation is left. The parent zone stays for the next group. The demo tenants are not part of the lab and are not removed by these steps.
+Run the last command once per trainee. Afterwards, check with the loop from [Check the labs](#check-the-labs) that no delegation is left, and once the deletions have finished, that `az group list --query "[?starts_with(name, 'rg-exlab-')].name" -o tsv` lists no lab any more; a lock on a resource group, for example, stops its deletion. The parent zone stays for the next group. The demo tenants are not part of the lab and are not removed by these steps.
