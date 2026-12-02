@@ -28,7 +28,7 @@ Goal: find what in TraineeLab is retired, unsupported, deprecated, outdated or m
 | Pinned downloads and modules (Posh-ACME, CSS-Exchange, PowerShell 7, WinGet.Client, VC++ redistributables, URL Rewrite, ODT, .NET Desktop Runtime, Remote Desktop Manager, Devolutions.PowerShell) | `scripts/Initialize-ExchangeServer.ps1`, `scripts/Initialize-LabClient.ps1`; `tools/Test-Downloads.ps1` lists what it verifies |
 | Required OS builds | grep `26100` in `scripts/` |
 | Bicep CLI, CI modules, GitHub Actions versions | `.github/workflows/validate.yml` |
-| Product names, procedures, links | `readme.md`, `docs/{de,en}/*.md`, `training/**` |
+| Product names, procedures, links | `readme.md`, `docs/*.md`, `training/**` |
 | Lab facts that content relies on | `scripts/data/{de,en}/LabUsers.psd1`, `scripts/data/{de,en}/FileServer.psd1` |
 
 ## Sources, in this order

@@ -1,6 +1,6 @@
 ---
 name: training-content
-description: Structure, templates and quality criteria for TraineeLab training content in training/lessons and training/exercises (German and English). Use when creating, revising or reviewing lessons or exercises.
+description: Structure, templates and quality criteria for TraineeLab training content in training/<lang>/lessons and training/<lang>/exercises (German and English). Use when creating, revising or reviewing lessons or exercises.
 ---
 
 # Training content
@@ -9,20 +9,22 @@ description: Structure, templates and quality criteria for TraineeLab training c
 
 | Area | Purpose | Reader's question |
 | --- | --- | --- |
-| `docs/` | run the lab | How do I deploy, operate and repair the lab? |
-| `training/lessons/{de,en}/` | understand | What is this, why does it exist, how does it work? |
-| `training/exercises/{de,en}/` | apply | Can I solve this on my own in my lab? |
+| `docs/` (English only) | run the lab | How do I deploy, operate and repair the lab? |
+| `training/{de,en}/lessons/` | understand | What is this, why does it exist, how does it work? |
+| `training/{de,en}/exercises/` | apply | Can I solve this on my own in my lab? |
 
 - Explanations live only in lessons. Exercises link to the lesson instead of repeating it.
 - A lesson never gives away an exercise solution. Its guided walkthrough only shows and inspects (read-only commands and views).
 
 ## Files
 
-- One file per chapter, same name in all four folders: `NN-topic.md` (two digits, English kebab-case), e.g. `training/lessons/de/08-file-server.md` and `training/exercises/en/08-file-server.md`.
+- Each language has its own folder; there are no bilingual files: `training/de/` and `training/en/` with the same structure and file names.
+- One file per chapter, same name in all four folders: `NN-topic.md` (two digits, English kebab-case), e.g. `training/de/lessons/08-file-server.md` and `training/en/exercises/08-file-server.md`.
 - Exercises inside a chapter file are numbered 8.1, 8.2, …
-- `training/README.md` (English first, then German): learning path with chapters and levels, and "How to work": placeholders, tools, how to check results, what to do after breaking something.
+- `training/<lang>/README.md`, one per language: learning path with chapters and levels, and "How to work": placeholders, tools, how to check results, what to do after breaking something.
 - Templates: [lesson-template.md](lesson-template.md), [exercise-template.md](exercise-template.md). Read only the one you need.
-- Line 3 of every file is the language switcher, English first: `**English** · [Deutsch](../de/NN-topic.md)` or `[English](../en/NN-topic.md) · **Deutsch**`.
+- Line 3 of every file is the language switcher, English first: in `training/en/lessons/` `**English** · [Deutsch](../../de/lessons/NN-topic.md)`, in `training/de/lessons/` `[English](../../en/lessons/NN-topic.md) · **Deutsch**` (exercises accordingly); in the README `**English** · [Deutsch](../de/README.md)` or `[English](../en/README.md) · **Deutsch**`.
+- Links within a language stay in that language: lesson → `../exercises/NN-topic.md`, exercise → `../lessons/NN-topic.md`. Links to the lab documentation go to `docs/` (English only), e.g. `../../../docs/operations.md`.
 
 ## Front matter
 
