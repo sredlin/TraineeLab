@@ -1,0 +1,16 @@
+# Keeps the GitHub Actions in the workflows up to date. Version updates come as one grouped pull request
+# per month at most; security updates, if enabled, come separately. Commit messages follow Conventional
+# Commits (ci(deps): ...).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      github-actions:
+        patterns:
+          - "*"
