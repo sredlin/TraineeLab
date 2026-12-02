@@ -1,5 +1,5 @@
-metadata name = 'Exchange Server SE Lab'
-metadata description = 'Azubi-Lab: separater Domain Controller und Exchange Server SE auf Windows Server 2025, fertig konfiguriert (Split DNS, Zertifikat, URLs, Postfaecher).'
+metadata name = 'TraineeLab'
+metadata description = 'Trainee lab of a fictional company in Azure: domain controller, Exchange Server SE, file server and Windows 11 client on Windows Server 2025, fully configured (split DNS, certificate, URLs, mailboxes, sample data).'
 
 targetScope = 'resourceGroup'
 
@@ -7,47 +7,47 @@ targetScope = 'resourceGroup'
 // Parameter
 // ---------------------------------------------------------------------------------------------
 
-@description('Kuerzel des Azubis (3 Buchstaben). Wird fuer Ressourcennamen, AD-Domain <kuerzel>.intern und Subdomain <kuerzel>.<parentDnsZoneName> verwendet.')
+@description('Initials of the trainee (3 letters). Used for resource names, the AD domain <initials>.intern and the subdomain <initials>.<parentDnsZoneName>.')
 @minLength(3)
 @maxLength(3)
 param trainee string
 
-@description('Sprache der Lab-Daten: de = Mustermann Medien GmbH (Berlin, Hamburg), en = Contoso Ltd (London, Manchester). Bestimmt Benutzer, Gruppen, Freigaben, Beispieldokumente, Gebietsschema der VMs und Postfachsprache.')
+@description('Language of the lab data: de = Mustermann Medien GmbH (Berlin, Hamburg), en = Contoso Ltd (London, Manchester). Determines users, groups, shares, sample documents, VM locale and mailbox language.')
 @allowed([
   'de'
   'en'
 ])
 param labLanguage string = 'de'
 
-@description('Azure-Region. Standard: Region der Ressourcengruppe.')
+@description('Azure region. Default: region of the resource group.')
 param location string = resourceGroup().location
 
-@description('Administrator beider VMs, nach der Heraufstufung zugleich Domain-Administrator.')
+@description('Administrator of all VMs; after the promotion also the domain administrator.')
 param adminUsername string = 'azadmin'
 
-@description('Passwort des Administrators (auch DSRM-Passwort).')
+@description('Password of the administrator (also the DSRM password).')
 @secure()
 param adminPassword string
 
-@description('Passwort der Lab-Benutzer. Bewusst getrennt vom Administrator-Passwort, damit Testkonten nicht das Domain-Admin-Passwort verraten. Ausnahme: Mit clientRemoteDesktopManager kann jeder Benutzer am Client das Admin-Passwort auslesen.')
+@description('Password of the lab users. Deliberately separate from the administrator password so that test accounts do not reveal the domain admin password. Exception: with clientRemoteDesktopManager, every user on the client can read the admin password.')
 @secure()
 param labUserPassword string
 
-@description('Quelle fuer RDP auf den Exchange-Server, z. B. eigene oeffentliche IP als 203.0.113.10/32. Kein "*".')
+@description('Source for RDP to the Exchange server and the client, e.g. your own public IP as 203.0.113.10/32. Not "*".')
 param allowedRdpSourcePrefix string
 
-@description('Quelle fuer HTTP/HTTPS (OWA, ECP, Outlook, Autodiscover) auf den Exchange-Server. Leer = wie RDP. "Internet" macht auch ECP mit Admin-Anmeldung oeffentlich.')
+@description('Source for HTTP/HTTPS (OWA, ECP, Outlook, Autodiscover) to the Exchange server. Empty = same as RDP. "Internet" also makes ECP with the admin sign-in public.')
 param exchangePublishedSourcePrefix string = ''
 
-@description('Quelle fuer SMTP (Port 25) auf den Exchange-Server. Leer = wie HTTP/HTTPS. Fuer eingehende Mails aus dem Internet erst nach dem Update-Lauf auf "Internet" stellen.')
+@description('Source for SMTP (port 25) to the Exchange server. Empty = same as HTTP/HTTPS. For inbound mail from the internet, set it to "Internet" only after the update run.')
 param smtpSourcePrefix string = ''
 
-@description('Taegliches automatisches Herunterfahren und Deallokieren von Exchange-VM, zweitem DC, Client und Fileserver im Format HHmm (Zeitzone autoShutdownTimeZone). Pflicht, nicht abschaltbar. Der erste DC wird bewusst nie automatisch deallokiert.')
+@description('Daily automatic shutdown and deallocation of the Exchange VM, second DC, client and file server, format HHmm (time zone autoShutdownTimeZone). Required, cannot be turned off. The first DC is deliberately never deallocated automatically.')
 @minLength(4)
 @maxLength(4)
 param autoShutdownTime string = '1900'
 
-@description('Zeitzone der Abschaltzeit als Windows-Zeitzonen-ID, die Sommerzeit rechnet Azure mit. Staedte je ID: https://learn.microsoft.com/windows-hardware/manufacture/desktop/default-time-zones')
+@description('Time zone of the shutdown time as a Windows time zone ID; Azure handles daylight saving time. Cities per ID: https://learn.microsoft.com/windows-hardware/manufacture/desktop/default-time-zones')
 @allowed([
   'Hawaiian Standard Time' // UTC-10 Hawaii
   'Alaskan Standard Time' // UTC-09 Alaska
@@ -92,66 +92,66 @@ param autoShutdownTime string = '1900'
 ])
 param autoShutdownTimeZone string = 'W. Europe Standard Time'
 
-@description('Uebergeordnete oeffentliche DNS-Zone fuer die Subdomain-Delegation (Name vom Ausbilder). Wird angelegt, falls sie fehlt; eine bestehende Zone bleibt unveraendert.')
+@description('Parent public DNS zone for the subdomain delegation (name provided by the trainer). Created if it is missing; an existing zone stays unchanged.')
 param parentDnsZoneName string
 
-@description('Ressourcengruppe der uebergeordneten DNS-Zone (gleiche Subscription, Name vom Ausbilder). Muss existieren.')
+@description('Resource group of the parent DNS zone (same subscription, name provided by the trainer). Must exist.')
 param parentDnsZoneResourceGroup string
 
-@description('Download-URL des Exchange-Server-SE-ISO (Microsoft Download Center, ID 108244).')
+@description('Download URL of the Exchange Server SE ISO (Microsoft Download Center, ID 108244).')
 param exchangeIsoUri string = 'https://download.microsoft.com/download/ad9b1e53-f28e-4a82-987d-6c88803795b2/ExchangeServerSE-x64.iso'
 
-@description('SHA256 des Exchange-ISO: Pruefung vor dem Entpacken, bei Abweichung neuer Download. Bei eigenem exchangeIsoUri anpassen oder leeren (keine Pruefung).')
+@description('SHA256 of the Exchange ISO: checked before extracting, downloaded again on mismatch. With your own exchangeIsoUri, change it or leave it empty (no check).')
 param exchangeIsoSha256 string = 'CD2B13F2C297187776AF4CFF3541B4BE3C677CF907CCA69D85AB0E2B70377BD1'
 
-@description('Let\'s-Encrypt-Wildcard-Zertifikat ueber die Managed Identity anfordern (Deployer braucht Owner/User Access Administrator auf der Ressourcengruppe).')
+@description('Request a Let\'s Encrypt wildcard certificate through the managed identity (the deployer needs Owner or User Access Administrator on the resource group).')
 param enableLetsEncrypt bool = true
 
-@description('Let\'s-Encrypt-Staging (Test-CA) verwenden, z. B. fuer Testdeployments.')
+@description('Use Let\'s Encrypt staging (test CA), e.g. for test deployments.')
 param letsEncryptStaging bool = false
 
-@description('VM-Groesse der Domain Controller.')
+@description('VM size of the domain controllers.')
 @allowed([
   'Standard_B2ms'
   'Standard_D2s_v5'
 ])
 param dcVmSize string = 'Standard_B2ms'
 
-@description('Zweiten Domain Controller <K>-DC02 bereitstellen (Replikation, FSMO, DC-Ausfall ueben). Der erste DC laeuft durch, DC02 schaltet mit der Exchange-VM ab.')
+@description('Deploy a second domain controller <K>-DC02 (practise replication, FSMO, DC failure). The first DC keeps running, DC02 shuts down with the Exchange VM.')
 param deploySecondDc bool = false
 
-@description('Windows-11-Client <K>-CL01 mit Microsoft 365 Apps bereitstellen, Domaenenmitglied mit eigener Public IP fuer RDP. Braucht Windows-Lizenzen mit Multitenant Hosting Rights.')
+@description('Deploy the Windows 11 client <K>-CL01 with Microsoft 365 Apps, a domain member with its own public IP for RDP. Requires Windows licences with Multitenant Hosting Rights.')
 param deployClient bool = true
 
-@description('VM-Groesse des Windows-11-Clients.')
+@description('VM size of the Windows 11 client.')
 @allowed([
   'Standard_B2ms'
   'Standard_D2s_v5'
 ])
 param clientVmSize string = 'Standard_B2ms'
 
-@description('SKU des Windows-11-Images (Publisher MicrosoftWindowsDesktop, Offer windows-11).')
+@description('SKU of the Windows 11 image (publisher MicrosoftWindowsDesktop, offer windows-11).')
 param clientImageSku string = 'win11-25h2-ent'
 
-@description('Microsoft 365 Apps auf dem Client: O365ProPlusRetail = Apps for enterprise (M365 E3/E5), O365BusinessRetail = Apps for business (Business Standard/Premium). Aktiviert wird mit einem Konto aus dem Microsoft-365-Demo-Tenant.')
+@description('Microsoft 365 Apps on the client: O365ProPlusRetail = Apps for enterprise (M365 E3/E5), O365BusinessRetail = Apps for business (Business Standard/Premium). Activated with an account from the Microsoft 365 demo tenant.')
 @allowed([
   'O365ProPlusRetail'
   'O365BusinessRetail'
 ])
 param officeProductId string = 'O365ProPlusRetail'
 
-@description('Devolutions Remote Desktop Manager Free auf dem Client mit fertigen RDP-Verbindungen zu allen Lab-Servern (Domain-Admin, fuer jeden Benutzer am Client). Das Admin-Passwort ist dort fuer alle Benutzer auslesbar; RDM Free ist laut Devolutions fuer eine Einzelperson lizenziert.')
+@description('Devolutions Remote Desktop Manager Free on the client with ready-made RDP connections to all lab servers (domain admin, for every user on the client). Every user can read the admin password there; according to Devolutions, RDM Free is licensed for a single individual.')
 param clientRemoteDesktopManager bool = true
 
-@description('Tools per winget auf dem Client, maschinenweit in der jeweils neuesten Version. Ein taeglicher Task (TraineeLab-WinGetUpdate) haelt sie aktuell. Leer = keine.')
+@description('Tools installed with winget on the client, machine-wide in the latest version. A daily task (TraineeLab-WinGetUpdate) keeps them up to date. Empty = none.')
 param clientWingetPackages array = [
   'Microsoft.VisualStudioCode'
 ]
 
-@description('Fileserver <K>-FS01 bereitstellen: Freigaben mit AGDLP-Berechtigungen, Basisordner, FSRM und absichtliche Altlasten fuer Uebungen. Keine Public IP.')
+@description('Deploy the file server <K>-FS01: shares with AGDLP permissions, home folders, FSRM and deliberate legacy issues for exercises. No public IP.')
 param deployFileServer bool = true
 
-@description('VM-Groesse des Fileservers. Mehr vCPUs erzeugen die Beispieldokumente schneller (siehe docs/deployment.md). Startet er mit einer B-Groesse, bleibt sie.')
+@description('VM size of the file server. More vCPUs generate the sample documents faster (see docs/deployment.md). If it starts with a B size, it keeps that size.')
 @allowed([
   'Standard_B2s_v2'
   'Standard_B2ms'
@@ -163,7 +163,7 @@ param fileServerVmSize string = 'Standard_D4s_v5'
 
 // B2s_v2 statt B2ms: Die VM verkleinert sich im laufenden Betrieb, also nur auf Groessen ihres Hardware-Clusters.
 // Die Dsv5-Cluster fuehren Bsv2, aber nicht die alte B-Serie (Testdeployment: B2ms nicht verfuegbar).
-@description('Dauergroesse des Fileservers: Nach Beispieldokumenten und Updates verkleinert sich die VM selbst darauf. Leer = fileServerVmSize bleibt.')
+@description('Permanent size of the file server: after the sample documents and updates, the VM resizes itself to it. Empty = keeps fileServerVmSize.')
 @allowed([
   ''
   'Standard_B2s_v2'
@@ -172,19 +172,19 @@ param fileServerVmSize string = 'Standard_D4s_v5'
 ])
 param fileServerFinalVmSize string = 'Standard_B2s_v2'
 
-@description('Umfang der Beispieldokumente (Word, Excel, PowerPoint, PDF) in Prozent der Datendisk des Fileservers (256 GB), 0 = keine. Was im Deployment nicht fertig wird, entsteht danach im Hintergrund.')
+@description('Amount of sample documents (Word, Excel, PowerPoint, PDF) as a percentage of the file server data disk (256 GB), 0 = none. What is not finished during the deployment is created afterwards in the background.')
 @minValue(0)
 @maxValue(90)
 param fileServerDataPercent int = 90
 
-@description('VM-Groesse des Exchange-Servers (Microsoft empfiehlt fuer Produktion 128 GB RAM; 32 GB reichen fuer das Lab).')
+@description('VM size of the Exchange server (Microsoft recommends 128 GB RAM for production; 32 GB are enough for the lab).')
 @allowed([
   'Standard_E4s_v5'
   'Standard_E8s_v5'
 ])
 param exchangeVmSize string = 'Standard_E4s_v5'
 
-@description('Zusaetzliche Tags.')
+@description('Additional tags.')
 param tags object = {}
 
 // ---------------------------------------------------------------------------------------------
