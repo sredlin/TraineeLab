@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/sredlin/TraineeLab/security/advisories/new
+    about: Please report security problems privately, not as a public issue.
+  - name: Troubleshooting
+    url: https://github.com/sredlin/TraineeLab/blob/main/docs/troubleshooting.md
+    about: Help for common problems with the deployment and the lab servers.
