@@ -1,6 +1,6 @@
 # Deployment
 
-Prerequisites, parameters and first steps after the deployment. Placeholders: `<k>` = the trainee's initials (3 letters, lower case), `<K>` = initials in upper case, `<zone>` = parent DNS zone provided by the trainer, `<zone-rg>` = its resource group, also provided by the trainer. How the lab is built is described in [Architecture](architecture.md).
+Prerequisites, parameters and first steps after the deployment. Placeholders: `<k>` = the trainee's initials (3 letters, lower case), `<K>` = initials in upper case, `<zone>` = parent DNS zone provided by the trainer, `<zone-rg>` = its resource group, also provided by the trainer. How the lab is built is described in [Architecture](architecture.md); how trainers prepare zone, permissions and quota for a group is in the [Trainer guide](trainer.md).
 
 ## Prerequisites
 

@@ -14,6 +14,7 @@ The history starts with the rebuild on 2026-11-22. The earlier Exchange 2016 lab
 - Checks of the documentation in every pull request: links, anchors and language layout ([#8](https://github.com/sredlin/TraineeLab/pull/8)). Dependabot proposes updates of the GitHub Actions once a month.
 - This changelog.
 - Claude Code configuration for maintainers: a lifecycle reviewer and a training designer with their skills; the training content criteria live there.
+- Trainer guide: prepare labs for a group of trainees (parent DNS zone with delete lock, region, quota, roles and their reach, demo tenants, costs), check all labs and orphaned delegations, and remove them at the end ([#10](https://github.com/sredlin/TraineeLab/pull/10)).
 
 ### Changed
 
