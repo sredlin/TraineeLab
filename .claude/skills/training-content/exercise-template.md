@@ -31,15 +31,15 @@ lab: [deployFileServer]
 
 # 8 File server – exercises
 
-**English** · [Deutsch](../de/08-file-server.md)
+**English** · [Deutsch](../../de/exercises/08-file-server.md)
 
-Background: [Lesson 8](../../lessons/en/08-file-server.md)
+Background: [Lesson 8](../lessons/08-file-server.md)
 
 ## Exercise 8.1: Job applications readable by everyone
 
 ### At a glance
 
-Level ★ · 30 min · changes the lab: yes · lesson: [8 File server](../../lessons/en/08-file-server.md)
+Level ★ · 30 min · changes the lab: yes · lesson: [8 File server](../lessons/08-file-server.md)
 
 ### Learning objective
 

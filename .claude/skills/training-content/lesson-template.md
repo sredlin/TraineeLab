@@ -29,7 +29,7 @@ lab: [deployFileServer]
 
 # 8 File server and permissions
 
-**English** · [Deutsch](../de/08-file-server.md)
+**English** · [Deutsch](../../de/lessons/08-file-server.md)
 
 ## Learning objectives
 
@@ -79,5 +79,5 @@ After this lesson you can:
 
 ## Next steps
 
-- Exercises: [8 File server](../../exercises/en/08-file-server.md)
+- Exercises: [8 File server](../exercises/08-file-server.md)
 ```

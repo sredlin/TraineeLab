@@ -1,0 +1,36 @@
+name: Feature request
+description: Suggest an idea for the lab, the documentation or the training content.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for your idea. English or German is fine.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Which problem would this solve?
+      description: Describe the situation, for example what trainees or trainers cannot do or practise today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Your proposal
+      description: What should the lab, the documentation or the training content offer?
+    validations:
+      required: true
+  - type: dropdown
+    id: audience
+    attributes:
+      label: Who benefits?
+      multiple: true
+      options:
+        - Trainees
+        - Trainers
+        - Microsoft enthusiasts
+        - Contributors
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered

@@ -1,6 +1,6 @@
 # TraineeLab
 
-One-click Azure lab of a fictional company: AD DS, Exchange Server SE, file server and a Windows 11 client. Public GitHub repository, one maintainer. User-facing content in German and English.
+One-click Azure lab of a fictional company: AD DS, Exchange Server SE, file server and a Windows 11 client. Public GitHub repository, one maintainer. Documentation is in English; the lab data and the training content exist in German and English.
 
 ## Layout
 
@@ -8,8 +8,8 @@ One-click Azure lab of a fictional company: AD DS, Exchange Server SE, file serv
 - `scripts/`: VM scripts (Windows PowerShell 5.1), embedded into the template via `loadTextContent`. Lab data per language in `scripts/data/{de,en}`.
 - `tools/`: maintainer tools such as `Test-LabDeployment.ps1`, `Test-Downloads.ps1`, `Build-SampleArtifacts.ps1`.
 - `tests/`: Pester 5. CI (`.github/workflows/validate.yml`) runs them on pwsh 7 (Linux) and Windows PowerShell 5.1.
-- `docs/{de,en}/`: mirrored docs with the same file names. `readme.md` is bilingual.
-- `training/lessons/{de,en}/`, `training/exercises/{de,en}/`: training content (planned; see skill `training-content`).
+- `docs/`: lab documentation, English only. `readme.md` is English only.
+- `training/{de,en}/` with `README.md` (learning path), `lessons/`, `exercises/`: training content, one folder per language (planned; see skill `training-content`).
 
 ## Commands
 
@@ -25,11 +25,12 @@ Invoke-Pester -Path tests
 - Never edit generated files by hand: `azuredeploy.json`, `scripts/Start-SampleDocuments.ps1`, `scripts/SampleCorpus.*.gz`.
 - `scripts/`: Windows PowerShell 5.1 compatible, ASCII only (German comments transliterated: ae, oe, ue, ss), end with `exit 0`. Helper functions are copied into each script on purpose because every script is embedded standalone; keep the copies identical.
 - Tests must pass on Linux and Windows. Pester `Describe`/`It` names are German, like the existing ones.
-- Docs: change `docs/de` and `docs/en` together. English always comes first (readme sections, table of contents, language switchers). The readme stays non-technical: no script, parameter or path names, VM sizes or IP addresses.
+- Language of content: no bilingual files. German and English exist only in `scripts/data/{de,en}` and `training/{de,en}/`, each language in its own folder; change both languages together there. Documentation (readme, `docs/`, community files) is English. Code conventions are separate and stay as they are: German Pester names, transliterated German comments in `scripts/`, German parameter descriptions in `infra/main.bicep` until they are translated. The readme stays non-technical: no script, parameter or path names, VM sizes or IP addresses.
 - Public repository: never write the real parent DNS zone name (use `lab.example.com` or `<zone>`), subscription or tenant IDs, real e-mail or IP addresses.
 - Fictional data only from reserved ranges: RFC 2606 domains, Bundesnetzagentur drama numbers (DE), Ofcom drama numbers (UK).
 - The lab is in development: removed or renamed parameters get no compatibility aliases.
 - Conventional Commits in English. Default branch is `main`; merging to `main` is a release, because the Deploy to Azure button loads `azuredeploy.json` from `main`.
+- Changes reach `main` only through a pull request with green CI, merged with `gh pr merge --merge` (a ruleset enforces this). For this repository this replaces the local merge through a temporary worktree; pushing the branch, opening and merging the pull request still need the maintainer's explicit approval.
 
 ## Agents and skills
 
