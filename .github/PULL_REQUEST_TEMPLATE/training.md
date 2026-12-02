@@ -20,3 +20,4 @@ The criteria are described in [`.claude/skills/training-content/SKILL.md`](https
 - [ ] Technical statements are backed by Microsoft Learn and linked under "Further reading".
 - [ ] Played through in a deployed lab: <!-- date, language -->
 - [ ] Nothing needs a company tenant or real data; only fictional data from reserved ranges.
+- [ ] `CHANGELOG.md` entry added: new or reworked chapter under *Added* or *Changed*.
