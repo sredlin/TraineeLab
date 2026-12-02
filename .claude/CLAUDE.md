@@ -1,0 +1,42 @@
+# TraineeLab
+
+One-click Azure lab of a fictional company: AD DS, Exchange Server SE, file server and a Windows 11 client. Public GitHub repository, one maintainer. User-facing content in German and English.
+
+## Layout
+
+- `infra/`: Bicep (`main.bicep`, `modules/`). `azuredeploy.json` is generated from it.
+- `scripts/`: VM scripts (Windows PowerShell 5.1), embedded into the template via `loadTextContent`. Lab data per language in `scripts/data/{de,en}`.
+- `tools/`: maintainer tools such as `Test-LabDeployment.ps1`, `Test-Downloads.ps1`, `Build-SampleArtifacts.ps1`.
+- `tests/`: Pester 5. CI (`.github/workflows/validate.yml`) runs them on pwsh 7 (Linux) and Windows PowerShell 5.1.
+- `docs/{de,en}/`: mirrored docs with the same file names. `readme.md` is bilingual.
+- `training/lessons/{de,en}/`, `training/exercises/{de,en}/`: training content (planned; see skill `training-content`).
+
+## Commands
+
+```powershell
+az bicep build --file infra/main.bicep --outfile azuredeploy.json   # after changes to infra/ or embedded scripts
+./tools/Build-SampleArtifacts.ps1                                   # after changes to the sample corpus or generator
+'scripts', 'tools' | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 }
+Invoke-Pester -Path tests
+```
+
+## Always
+
+- Never edit generated files by hand: `azuredeploy.json`, `scripts/Start-SampleDocuments.ps1`, `scripts/SampleCorpus.*.gz`.
+- `scripts/`: Windows PowerShell 5.1 compatible, ASCII only (German comments transliterated: ae, oe, ue, ss), end with `exit 0`. Helper functions are copied into each script on purpose because every script is embedded standalone; keep the copies identical.
+- Tests must pass on Linux and Windows. Pester `Describe`/`It` names are German, like the existing ones.
+- Docs: change `docs/de` and `docs/en` together. English always comes first (readme sections, table of contents, language switchers). The readme stays non-technical: no script, parameter or path names, VM sizes or IP addresses.
+- Public repository: never write the real parent DNS zone name (use `lab.example.com` or `<zone>`), subscription or tenant IDs, real e-mail or IP addresses.
+- Fictional data only from reserved ranges: RFC 2606 domains, Bundesnetzagentur drama numbers (DE), Ofcom drama numbers (UK).
+- The lab is in development: removed or renamed parameters get no compatibility aliases.
+- Conventional Commits in English. Default branch is `main`; merging to `main` is a release, because the Deploy to Azure button loads `azuredeploy.json` from `main`.
+
+## Agents and skills
+
+The main session decides when to delegate. Do small tasks yourself, with a skill if one fits: a single question, one finding, a typo, a code change together with its docs.
+
+- `traineelab-lifecycle-reviewer` (read-only): full lifecycle audits, impact of a Microsoft announcement, technical check of claims the training designer listed for review.
+- `traineelab-training-designer`: new or revised chapters under `training/` (lessons and exercises, German and English) once goals are agreed with the maintainer; didactic reviews.
+- Skills: `microsoft-lifecycle-check` (method, sources, finding format), `training-content` (structure, templates, quality criteria).
+- Briefing an agent: goal, paths, limits, expected output. Name files instead of pasting them. One agent at a time, never in parallel.
+- Before merging to `main`: run `/code-review`; for changes in `infra/` or `scripts/` also `/security-review`.
