@@ -12,7 +12,7 @@
 
 ## Checklist
 
-- [ ] Pester and PSScriptAnalyzer pass locally (`Invoke-Pester -Path tests`).
+- [ ] PSScriptAnalyzer and Pester pass locally (commands in [Checks](https://github.com/sredlin/TraineeLab/blob/main/CONTRIBUTING.md#checks)).
 - [ ] `azuredeploy.json` rebuilt after changes to `infra/` or embedded scripts; `./tools/Build-SampleArtifacts.ps1` run after changes to the corpus or the generator.
 - [ ] VM scripts are Windows PowerShell 5.1 compatible, ASCII only, end with `exit 0`; copied helper functions are identical.
 - [ ] Documentation in `docs/` updated; the readme stays non-technical.
