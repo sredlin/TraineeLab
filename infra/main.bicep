@@ -1,5 +1,5 @@
 metadata name = 'TraineeLab'
-metadata description = 'Trainee lab of a fictional company in Azure: domain controller, Exchange Server SE, file server and Windows 11 client on Windows Server 2025, fully configured (split DNS, certificate, URLs, mailboxes, sample data).'
+metadata description = 'Trainee lab of a fictional company in Azure: domain controller, Exchange Server SE and file server on Windows Server 2025 plus a Windows 11 client, fully configured (split DNS, certificate, URLs, mailboxes, sample data).'
 
 targetScope = 'resourceGroup'
 
@@ -7,7 +7,7 @@ targetScope = 'resourceGroup'
 // Parameter
 // ---------------------------------------------------------------------------------------------
 
-@description('Initials of the trainee (3 letters). Used for resource names, the AD domain <initials>.intern and the subdomain <initials>.<parentDnsZoneName>.')
+@description('Initials of the trainee (3 letters, e.g. abc). Used for names such as vm-abc-dc01 and ABC-DC01, the AD domain abc.intern and the subdomain abc.lab.example.com when parentDnsZoneName is lab.example.com.')
 @minLength(3)
 @maxLength(3)
 param trainee string
@@ -33,16 +33,16 @@ param adminPassword string
 @secure()
 param labUserPassword string
 
-@description('Source for RDP to the Exchange server and the client, e.g. your own public IP as 203.0.113.10/32. Not "*".')
+@description('Source for RDP to the Exchange server and the client, e.g. your own public IP as 203.0.113.10/32. Never "*", "Internet" or 0.0.0.0/0: that opens RDP to the whole internet, and the template does not check it.')
 param allowedRdpSourcePrefix string
 
-@description('Source for HTTP/HTTPS (OWA, ECP, Outlook, Autodiscover) to the Exchange server. Empty = same as RDP. "Internet" also makes ECP with the admin sign-in public.')
+@description('Source for HTTP/HTTPS (OWA, ECP, Outlook, Autodiscover) to the Exchange server. Empty = same as RDP. "Internet" also makes ECP with the admin sign-in public, and also opens SMTP if smtpSourcePrefix is empty.')
 param exchangePublishedSourcePrefix string = ''
 
-@description('Source for SMTP (port 25) to the Exchange server. Empty = same as HTTP/HTTPS. For inbound mail from the internet, set it to "Internet" only after the update run.')
+@description('Source for SMTP (port 25) to the Exchange server. Empty = same as HTTP/HTTPS, including "Internet". For inbound mail from the internet, set it to "Internet" only after the update run.')
 param smtpSourcePrefix string = ''
 
-@description('Daily automatic shutdown and deallocation of the Exchange VM, second DC, client and file server, format HHmm (time zone autoShutdownTimeZone). Required, cannot be turned off. The first DC is deliberately never deallocated automatically.')
+@description('Daily automatic shutdown and deallocation of the Exchange VM, second DC, client and file server, format HHmm, e.g. 1900 (time zone autoShutdownTimeZone). Required, cannot be turned off. The first DC is deliberately never deallocated automatically.')
 @minLength(4)
 @maxLength(4)
 param autoShutdownTime string = '1900'
@@ -104,7 +104,7 @@ param exchangeIsoUri string = 'https://download.microsoft.com/download/ad9b1e53-
 @description('SHA256 of the Exchange ISO: checked before extracting, downloaded again on mismatch. With your own exchangeIsoUri, change it or leave it empty (no check).')
 param exchangeIsoSha256 string = 'CD2B13F2C297187776AF4CFF3541B4BE3C677CF907CCA69D85AB0E2B70377BD1'
 
-@description('Request a Let\'s Encrypt wildcard certificate through the managed identity (the deployer needs Owner or User Access Administrator on the resource group).')
+@description('Request a Let\'s Encrypt wildcard certificate through the managed identity (the deployer needs Owner on the resource group, or Contributor plus User Access Administrator).')
 param enableLetsEncrypt bool = true
 
 @description('Use Let\'s Encrypt staging (test CA), e.g. for test deployments.')
@@ -117,10 +117,10 @@ param letsEncryptStaging bool = false
 ])
 param dcVmSize string = 'Standard_B2ms'
 
-@description('Deploy a second domain controller <K>-DC02 (practise replication, FSMO, DC failure). The first DC keeps running, DC02 shuts down with the Exchange VM.')
+@description('Deploy a second domain controller (ABC-DC02 for initials abc) to practise replication, FSMO and DC failure. The first DC keeps running, DC02 shuts down with the Exchange VM.')
 param deploySecondDc bool = false
 
-@description('Deploy the Windows 11 client <K>-CL01 with Microsoft 365 Apps, a domain member with its own public IP for RDP. Requires Windows licences with Multitenant Hosting Rights.')
+@description('Deploy the Windows 11 client (ABC-CL01 for initials abc) with Microsoft 365 Apps, a domain member with its own public IP for RDP. Requires Windows licences with Multitenant Hosting Rights.')
 param deployClient bool = true
 
 @description('VM size of the Windows 11 client.')
@@ -148,10 +148,10 @@ param clientWingetPackages array = [
   'Microsoft.VisualStudioCode'
 ]
 
-@description('Deploy the file server <K>-FS01: shares with AGDLP permissions, home folders, FSRM and deliberate legacy issues for exercises. No public IP.')
+@description('Deploy the file server (ABC-FS01 for initials abc): shares with AGDLP permissions, home folders, FSRM and deliberate legacy issues for exercises. No public IP.')
 param deployFileServer bool = true
 
-@description('VM size of the file server. More vCPUs generate the sample documents faster (see docs/deployment.md). If it starts with a B size, it keeps that size.')
+@description('VM size of the file server. More vCPUs generate the sample documents faster (see https://github.com/sredlin/TraineeLab/blob/main/docs/deployment.md). If it starts with a B size, it keeps that size.')
 @allowed([
   'Standard_B2s_v2'
   'Standard_B2ms'
@@ -163,7 +163,7 @@ param fileServerVmSize string = 'Standard_D4s_v5'
 
 // B2s_v2 statt B2ms: Die VM verkleinert sich im laufenden Betrieb, also nur auf Groessen ihres Hardware-Clusters.
 // Die Dsv5-Cluster fuehren Bsv2, aber nicht die alte B-Serie (Testdeployment: B2ms nicht verfuegbar).
-@description('Permanent size of the file server: after the sample documents and updates, the VM resizes itself to it. Empty = keeps fileServerVmSize.')
+@description('Permanent size of the file server: after the sample documents and updates, the VM resizes itself to it. Empty = keeps fileServerVmSize. Needs Owner on the resource group (or Contributor plus User Access Administrator); without it, leave this empty.')
 @allowed([
   ''
   'Standard_B2s_v2'
