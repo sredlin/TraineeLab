@@ -1,0 +1,15 @@
+# Keeps the GitHub Actions in the workflows up to date. One grouped pull request per month at most;
+# commit messages follow Conventional Commits (ci(deps): ...).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      github-actions:
+        patterns:
+          - "*"
