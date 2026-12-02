@@ -1,14 +1,12 @@
 # Development
 
-**English** · [Deutsch](../de/development.md)
-
 For everyone working on the lab itself: repository layout, build, tests and acceptance.
 
 ## Repository layout
 
 - Source code: `infra/` (Bicep) and `scripts/` (PowerShell, ASCII only, Windows PowerShell 5.1). The scripts are embedded into the template via `loadTextContent`; there are no downloads from the repo.
 - Lab data per language in `scripts/data/<language>` (`de`, `en`): `LabUsers.psd1`, `FileServer.psd1` and the text corpus `corpus`. Both languages have the same structure; the tests check this.
-- Documentation in `docs/de` and `docs/en` with the same file names. Keep changes in both languages. The readme contains an English and a German section; English always comes first, including in the table of contents and language switchers.
+- Documentation in `docs/`, English only. German and English exist only in the lab data (`scripts/data/<language>`) and in the training content (`training/<language>/`), each language in its own folder; there are no bilingual files.
 
 ## Build the template
 
@@ -20,7 +18,7 @@ az bicep build --file infra/main.bicep --outfile azuredeploy.json
 
 ## Lab data and sample documents
 
-Sample documents: the script and texts are kept readable in `scripts/data/<language>/corpus` (rules in [scripts/data/README.md](../../scripts/data/README.md), German), the generator in `scripts/New-SampleDocuments.ps1`. From these, the embedded artefacts `scripts/SampleCorpus.<language>.gz` (VM userData, at most 64 KB Base64 per language) and `scripts/Start-SampleDocuments.ps1` (packed generator) are built. Rebuild after every change; the tests check that they match:
+Sample documents: the script and texts are kept readable in `scripts/data/<language>/corpus` (rules in [scripts/data/README.md](../scripts/data/README.md)), the generator in `scripts/New-SampleDocuments.ps1`. From these, the embedded artefacts `scripts/SampleCorpus.<language>.gz` (VM userData, at most 64 KB Base64 per language) and `scripts/Start-SampleDocuments.ps1` (packed generator) are built. Rebuild after every change; the tests check that they match:
 
 ```powershell
 ./tools/Build-SampleArtifacts.ps1

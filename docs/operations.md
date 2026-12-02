@@ -1,7 +1,5 @@
 # Operating the lab
 
-**English** · [Deutsch](../de/operations.md)
-
 Placeholders: `<k>` = your initials (lower case), `<K>` = your initials (upper case), `<zone>` = parent DNS zone provided by the trainer, `<zone-rg>` = its resource group. The commands run in [Azure Cloud Shell](https://shell.azure.com) (Bash) or locally with Azure CLI.
 
 ## Show deployment outputs

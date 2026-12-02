@@ -41,6 +41,6 @@ TraineeLab is a training environment that runs in your own Azure subscription. I
 ## Running the lab safely
 
 - Keep the allowed source as narrow as possible, ideally your own public IP address.
-- Open Exchange to the internet only for as long as an exercise needs it; see [Deployment](../docs/en/deployment.md#after-the-deployment).
+- Open Exchange to the internet only for as long as an exercise needs it; see [Deployment](../docs/deployment.md#after-the-deployment).
 - After the first automatic update run, installing updates is the administrators' job, as in a real company.
-- When you remove a lab, always remove its DNS delegation as well, otherwise the subdomain can be taken over; see [Operations](../docs/en/operations.md#remove-the-lab).
+- When you remove a lab, always remove its DNS delegation as well, otherwise the subdomain can be taken over; see [Operations](../docs/operations.md#remove-the-lab).
