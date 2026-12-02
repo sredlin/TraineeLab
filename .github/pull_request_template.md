@@ -16,6 +16,7 @@
 - [ ] `azuredeploy.json` rebuilt after changes to `infra/` or embedded scripts; `./tools/Build-SampleArtifacts.ps1` run after changes to the corpus or the generator.
 - [ ] VM scripts are Windows PowerShell 5.1 compatible, ASCII only, end with `exit 0`; copied helper functions are identical.
 - [ ] Documentation in `docs/` updated; the readme stays non-technical.
+- [ ] `CHANGELOG.md` entry added for noticeable changes, with **Breaking:** where deployment input or behaviour changes.
 - [ ] Lab data changed in both languages (`scripts/data/de` and `scripts/data/en`), if affected.
 - [ ] Only fictional data from reserved ranges; no secrets, real zone names, IP addresses or IDs.
 

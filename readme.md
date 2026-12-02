@@ -140,6 +140,7 @@ Budgets, early shutdown and removal: [Operations](docs/operations.md#keep-an-eye
 | [Architecture](docs/architecture.md) | Microsoft enthusiasts, the technically curious | design, network, servers, sequence and logs, supportability, certificate |
 | [Operations](docs/operations.md) | trainees, trainers | start and stop, new IP address, check the lab, file server, costs, removal |
 | [Troubleshooting](docs/troubleshooting.md) | trainees, trainers | help when something does not work |
+| [Changelog](CHANGELOG.md) | trainees, trainers, contributors | what changed and when, including changes that need different input when deploying |
 | [Contributing](CONTRIBUTING.md) | contributors | how to take part, project rules, build, tests, acceptance |
 | [Text corpus](scripts/data/README.md) | contributors | rules for the sample documents |
 
