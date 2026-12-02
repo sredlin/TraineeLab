@@ -15,6 +15,7 @@ The history starts with the rebuild on 2026-11-22. The earlier Exchange 2016 lab
 - This changelog.
 - Claude Code configuration for maintainers: a lifecycle reviewer and a training designer with their skills; the training content criteria live there.
 - Trainer guide: prepare labs for a group of trainees (parent DNS zone with delete lock and CAA, resource providers, region, vCPU and public IP quota, roles and their reach, demo tenants, costs), check all labs and orphaned delegations, and remove them at the end ([#10](https://github.com/sredlin/TraineeLab/pull/10)).
+- Checklist for contributors who add a server or component to the lab, in the contributing guide.
 
 ### Changed
 

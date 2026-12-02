@@ -15,7 +15,7 @@ By taking part you agree to the [Code of Conduct](.github/CODE_OF_CONDUCT.md). P
 
 ## Before you start
 
-- For larger changes, such as a new server, a new parameter or changed behaviour, open an issue first so that we can agree on the approach.
+- For larger changes, such as a new server, a new parameter or changed behaviour, open an issue first so that we can agree on the approach. A new server or component touches many places; see [Extending the lab](#extending-the-lab).
 - You do not need an Azure subscription for documentation, lab data, training content or tests. Changes to the templates and VM scripts are tested by the maintainer with test deployments (see [Acceptance](#acceptance)).
 
 ## Project rules
@@ -88,6 +88,23 @@ The full suite takes a while under Windows PowerShell 5.1. While working, run si
 ## Check downloads
 
 Before every acceptance and after every version change, `./tools/Test-Downloads.ps1` checks all pinned downloads (hash, size) and module versions. If your own network blocks GitHub downloads, run it from a lab VM with `-ResourceGroup <rg> -VmName <vm>`.
+
+## Extending the lab
+
+A new server or component touches several places. Use the file server as the model: `deployFileServer`, `infra/modules/file-server.bicep` and `file-server-join.bicep`, `scripts/Initialize-FileServer.ps1`, `tools/LabChecks/FileServer.ps1`.
+
+1. **Parameters** in `infra/main.bicep`: a `deploy<Component>` switch, sizes with `@allowed`, and an English `@description` for each parameter, because the portal form shows them. A component that is on by default is a **Breaking** change in the changelog.
+2. **Names and addresses:** VM and computer name in `names` (`vm-<k>-xx01`, `<K>-XX01`, at most 15 characters), a fixed private IP in `snet-servers`.
+3. **Bicep module** in `infra/modules/`: Windows Server 2025, tags, and a public IP only if trainees must reach the VM directly. New NSG rules need a source from a parameter, never any source; the tests check this. Role assignments for a managed identity get the narrowest scope that works.
+4. **Run Commands:** embed each script with `loadTextContent('../../scripts/<Script>.ps1')`; there are no downloads from the repository at runtime. The tests check that the passed parameters match the `param()` block of the script, that fixed values match its `ValidateSet`, that `timeoutInSeconds` is above the waits inside the script, and that Base64 parameters stay below the Windows command-line limit; larger data goes into the VM's `userData`.
+5. **Order in `main.bicep`:** set up the VM first, join the domain only after `vnetDns`, start further scripts only after the restart of the domain join, add the join module to the `dependsOn` of `labFinalize`, and give the VM an auto-shutdown module that depends on `labFinalize`. Only the first DC never shuts down.
+6. **Scripts** in `scripts/`: follow the [project rules](#project-rules) (Windows PowerShell 5.1, ASCII, `exit 0`, identical helper copies such as `Invoke-NativeCommand`), log to `C:\ExchangeLab\Logs`, put the texts of `Lab-Info.txt` in both languages and pick them by `LabLanguage`, and pass `LabLanguage` on to scheduled tasks that continue a script after a restart.
+7. **Lab data:** values that depend on the language go to `scripts/data/de` and `scripts/data/en` with the same structure.
+8. **Client:** if trainees should reach the server from the client, pass its computer name to `client-join.bicep` for the lab info and Remote Desktop Manager.
+9. **Checks:** a role script `tools/LabChecks/<Role>.ps1` (ASCII, `Write-Check`, `Invoke-Check`) and its target in `tools/Test-LabDeployment.ps1`; add tests in `tests/` for the new rules of the template.
+10. **Build:** `az bicep build --file infra/main.bicep --outfile azuredeploy.json`, then the [checks](#checks).
+11. **Documentation:** resources, sequence and logs in `docs/architecture.md`; parameters, quota and duration in `docs/deployment.md`; the quota table in `docs/trainer.md`; start, stop and costs in `docs/operations.md`; known problems in `docs/troubleshooting.md`; the readme only in non-technical words; an entry in `CHANGELOG.md`.
+12. **Acceptance:** test deployments in German and English as described in [Acceptance](#acceptance).
 
 ## Pull requests
 
