@@ -1,6 +1,6 @@
-﻿# Drehbuch der fiktiven Contoso Ltd, englische Variante (siehe README.md).
-# Jahresangaben sind relativ zum Stichtag der Erzeugung (YearsAgo). Alle Daten sind fiktiv:
-# Domains nur *.example.com/org/net, Rufnummern nur aus den Ofcom-Bereichen fuer TV- und Radio-Produktionen.
+﻿# Storyline of the fictional Contoso Ltd, English variant (see README.md).
+# Years are relative to the reference date of the generation (YearsAgo). All data is fictional:
+# domains only *.example.com/org/net, phone numbers only from the Ofcom ranges for TV and radio productions.
 @{
     Company       = @{
         Name     = 'Contoso Ltd'
@@ -14,16 +14,16 @@
         VatId    = 'VAT Reg. No. GB 000 0000 00'
         Managers = 'Directors: Fred Bloggs, Jane Bloggs'
         Support  = '+44 20 7946 0777'
-        # Logo der neuen CI: Wortmarke in zwei Zeilen.
+        # Logo of the new CI: word mark in two lines.
         Wordmark = @('Contoso', 'Agency')
-        # Key: HQ = Zentrale, Branch = Niederlassung. Code = Kuerzel in Geraetenamen, Dial = Durchwahl ({0} = Nebenstelle).
+        # Key: HQ = head office, Branch = branch office. Code = short code in device names, Dial = direct dial ({0} = extension).
         Sites    = @(
             @{ Key = 'HQ'; Code = 'LON'; Name = 'London'; Street = '1 Market Way'; OldStreet = '8 Chestnut Avenue'; PostalCode = 'EC2A 1AA'; City = 'London'; Phone = '+44 20 7946 0000'; Fax = '+44 20 7946 0099'; Dial = '+44 20 7946 0{0:D3}'; OpenedYearsAgo = 12; Lead = 'FBloggs' }
             @{ Key = 'Branch'; Code = 'MAN'; Name = 'Manchester'; Street = '1 Mill Lane'; PostalCode = 'M1 1AA'; City = 'Manchester'; Phone = '+44 161 496 0000'; Fax = '+44 161 496 0099'; Dial = '+44 161 496 0{0:D3}'; OpenedYearsAgo = 7; Lead = 'CWhitfield' }
         )
     }
 
-    # Sprache und Land (Bedeutung der Schluessel siehe deutsches Drehbuch). Dr in Salutations: "Dr Karin Vogt" -> "Dear Dr Vogt".
+    # Language and country (for the meaning of the keys see the German storyline). Dr in Salutations: "Dr Karin Vogt" -> "Dear Dr Vogt".
     Locale        = @{
         Culture = 'en-GB'; Country = 'GB'; Date = 'dd/MM/yyyy'; ReceiptDate = 'dd/MM/yyyy  HH:mm'; Money = '£{0}'; ListSeparator = ','; PdfZone = '+00''00'''
         StreetLine = '{1} {0}'; CityLine = '{1} {0}'
@@ -33,24 +33,24 @@
         Mobiles = @(@{ Format = '+44 7700 900{0:D3}'; Min = 100; Span = 900 })
         PostalCodes = @{ London = @('E{0} 7AB', 1, 18); Manchester = @('M{0} 4CD', 1, 40); Croydon = @('CR{0} 2EF', 0, 9) }; PostalCode = 'AB1 2CD'
         TaxClasses = @('1257L', '1257L', 'BR', '1257L', 'K475', 'D0')
-        # Musterperson: erhaelt dieses Geburtsdatum (Musternummern erzeugt der Generator je Country).
+        # Specimen person: gets this date of birth (the generator creates specimen numbers per Country).
         Specimen = @{ Name = 'Jane Bloggs'; Birth = '1974-08-12' }
     }
 
-    # Freigabepfade relativ zu Root aus FileServer.psd1 (Test). Im Archiv heisst ein Bereich wie der letzte Pfadteil.
+    # Share paths relative to Root from FileServer.psd1 (test). In the archive an area is named like the last part of the path.
     Paths         = @{
         Management = 'Departments\Management'; Marketing = 'Departments\Marketing'; Accounting = 'Departments\Accounts'; HR = 'Departments\HR'
         Sales = 'Departments\Sales'; IT = 'Departments\IT'; General = 'Departments\General'; Projects = 'Projects'; Home = 'Home'; Scans = 'Scans'; Archive = 'Archive'
     }
 
-    # Wer welche Aufgabe im Drehbuch hat (SamAccountName aus Employees). Liste = Nachfolge.
+    # Who has which role in the storyline (SamAccountName from Employees). List = succession.
     Roles         = @{ Ceo = 'FBloggs'; ManagingDirector = 'JBloggs'; Accountant = @('DHarris', 'PradeepG'); Office = @('NClarke', 'JoniS'); Designer = 'ECollins'; PrivateFiles = 'WHughes'; Intern = 'ITern' }
 
-    # Anzeigenamen der IDs; Industries erscheinen mitten im Satz ({Branche}), daher klein.
+    # Display names of the IDs; Industries appear mid-sentence ({Branche}), therefore lower case.
     Departments   = @{ Management = 'Management'; Marketing = 'Marketing'; Accounting = 'Accounts'; HR = 'HR'; Sales = 'Sales'; IT = 'IT' }
     Industries    = @{ Retail = 'retail'; Hospitality = 'hospitality'; Hotel = 'hotels'; Crafts = 'skilled trades'; Health = 'healthcare'; Education = 'education'; Leisure = 'leisure'; RealEstate = 'real estate'; Energy = 'energy'; IT = 'IT'; Club = 'clubs and charities'; Culture = 'arts and culture' }
 
-    # Regulaere Ausdruecke auf Vornamen, Kontakte, Projektnamen und Texte. Seasons: erster Treffer bestimmt den Startmonat.
+    # Regular expressions on first names, contacts, project names and texts. Seasons: the first match sets the start month.
     Patterns      = @{
         Female = '^(Jane|Emily|Sophie|Charlotte|Zofia|Rachel|Natalie|Sarah|Amy|Aisha|Patti|Lidia|Miriam|Megan|Henrietta|Joni|Adele|Lynne|Johanna|Amelia|Chloe|Freya|Grace|Hannah|Isla|Lucy|Olivia|Priya|Ruby|Ella|Mia)$'
         AcademicTitle = '^(Dr|Prof)\.?$'; Report = 'campaign|promotion|mailing|social|start of season|new year'; Thanks = 'Thank'; Invitation = 'Invitation'
@@ -64,7 +64,7 @@
         )
     }
 
-    # Namen in Office-Dateien wie in der englischen Oberflaeche.
+    # Names in Office files as in the English user interface.
     Office        = @{
         Picture = 'Picture'; Sheet = 'Sheet'; Title = 'Title'; Subtitle = 'Subtitle'; Content = 'Content'; Text = 'Text'; Image = 'Image'
         TitlePlaceholder = 'Title Placeholder'; TextPlaceholder = 'Text Placeholder'; SlideImage = 'Slide Image Placeholder'; Notes = 'Notes Placeholder'
@@ -74,14 +74,14 @@
         Layouts = @{ Title = 'Title Slide'; Content = 'Title and Content'; ImageRight = 'Content with Caption'; ImageFull = 'Picture full page'; Section = 'Section Header'; Closing = 'Closing' }
     }
 
-    # Corporate Identity vor und nach dem Rebranding (wie im deutschen Drehbuch).
+    # Corporate identity before and after the rebranding (as in the German storyline).
     Ci            = @{
         RebrandYearsAgo = 4
         New             = @{ Primary = @(0, 84, 97); Accent = @(232, 119, 34); Light = @(242, 242, 242); Dark = @(51, 51, 51); Font = 'Arial'; TitleFont = 'Segoe UI'; Mark = 'Signet' }
         Old             = @{ Primary = @(128, 30, 40); Accent = @(166, 140, 110); Light = @(246, 241, 234); Dark = @(40, 40, 40); Font = 'Times New Roman'; TitleFont = 'Georgia'; Mark = 'Wordmark' }
     }
 
-    # Firmenereignisse (Event-IDs wie im deutschen Drehbuch; Hamburg = Eroeffnung der Niederlassung).
+    # Company events (event IDs as in the German storyline; Hamburg = opening of the branch).
     Timeline      = @(
         @{ Event = 'Founding'; YearsAgo = 12; Month = 3 }
         @{ Event = 'Homeoffice'; YearsAgo = 6; Month = 3 }
@@ -97,8 +97,8 @@
         @{ Event = 'Summer'; Month = 6 }
     )
 
-    # Ergaenzt LabUsers.psd1 (gleiche SamAccountName) und nennt ehemalige Mitarbeitende.
-    # Entry/Leave = Jahre vor dem Stichtag, Leave 0 = noch da. Salary = Monatsbrutto in Pfund.
+    # Adds to LabUsers.psd1 (same SamAccountName) and names former staff.
+    # Entry/Leave = years before the reference date, Leave 0 = still there. Salary = gross monthly pay in pounds.
     Employees     = @(
         @{ Sam = 'FBloggs'; Role = 'CEO'; Department = 'Management'; Site = 'London'; Entry = 12; Leave = 0; Salary = 6250; Born = 1971; Grade = 1 }
         @{ Sam = 'JBloggs'; Role = 'Managing Director, Marketing'; Department = 'Management'; Site = 'London'; Entry = 12; Leave = 0; Salary = 6100; Born = 1974; Grade = 1 }
@@ -112,7 +112,7 @@
         @{ Sam = 'TWright'; Role = 'Graphic Designer'; Department = 'Marketing'; Site = 'Manchester'; Entry = 5; Leave = 0; Salary = 2950; Born = 1992; Grade = 2 }
         @{ Sam = 'ZNowak'; Role = 'Graphic Designer'; Department = 'Marketing'; Site = 'Manchester'; Entry = 3; Leave = 0; Salary = 2900; Born = 1994; Grade = 1 }
         @{ Sam = 'DPrice'; Role = 'Junior Designer'; Department = 'Marketing'; Site = 'Manchester'; Entry = 1; Leave = 0; Salary = 2250; Born = 2002; Grade = 3 }
-        # Microsoft-Demo-Personas (Namen aus LabUsers.psd1). Female, wo der Vorname die Erkennung taeuscht.
+        # Microsoft demo personas (names from LabUsers.psd1). Female where the first name misleads the detection.
         @{ Sam = 'PattiF'; Role = 'Head of Sales'; Department = 'Sales'; Site = 'London'; Entry = 9; Leave = 0; Salary = 4500; Born = 1978; Grade = 1; Female = $true }
         @{ Sam = 'IsaiahL'; Role = 'Account Manager'; Department = 'Sales'; Site = 'London'; Entry = 5; Leave = 0; Salary = 3300; Born = 1989; Grade = 2 }
         @{ Sam = 'LidiaH'; Role = 'Project Manager'; Department = 'Sales'; Site = 'London'; Entry = 6; Leave = 0; Salary = 3450; Born = 1986; Grade = 1 }
@@ -141,8 +141,8 @@
         @{ Sam = 'ITern'; GivenName = 'Ian'; Surname = 'Tern'; Role = 'Marketing Intern'; Department = 'Marketing'; Site = 'London'; Entry = 1; Leave = 0.5; Salary = 500; Born = 2004; Grade = 2 }
     )
 
-    # Kunden: Since/Until = Jahre vor dem Stichtag (Until 0 = aktiv), Owner = Betreuung (SamAccountName),
-    # Colors = zwei Hausfarben (RRGGBB), Yearly = wiederkehrendes Projekt, Projects = typische Projekte.
+    # Customers: Since/Until = years before the reference date (Until 0 = active), Owner = account manager (SamAccountName),
+    # Colors = two house colors (RRGGBB), Yearly = recurring project, Projects = typical projects.
     Customers     = @(
         @{ Name = 'Crumb & Crust Bakery Ltd'; Short = 'Crumb and Crust'; Industry = 'Hospitality'; City = 'London'; Contact = 'Mr Tobias Lenz'; Domain = 'crumb-crust.example.com'; Product = 'sourdough bread'; Since = 12; Until = 0; Owner = 'JBloggs'; Colors = '7A3E1D F2C14E'; Yearly = 'Christmas mailing'; Projects = @('Grand opening', 'Summer promotion') }
         @{ Name = 'Wharfside Cycle Works Ltd'; Short = 'Wharfside'; Industry = 'Retail'; City = 'London'; Contact = 'Ms Annika Boehm'; Domain = 'wharfside-cycles.example.com'; Product = 'cargo bikes'; Since = 11; Until = 0; Owner = 'OBennett'; Colors = '1F4E79 F2A900'; Yearly = 'Spring campaign'; Projects = @('Product catalogue', 'Trade fair stand', 'Website relaunch') }
@@ -175,7 +175,7 @@
         @{ Name = 'Irwell View Property Management Ltd'; Short = 'Irwell View'; Industry = 'RealEstate'; City = 'Manchester'; Contact = 'Mr Tony Nash'; Domain = 'irwellview-pm.example.com'; Product = 'residential lettings management'; Since = 1; Until = 0; Owner = 'DPrice'; Colors = '455A64 80CBC4'; Projects = @('Corporate brochure') }
     )
 
-    # Posten: Text|Preis von|Preis bis|Einheit|Menge bis (Menge fehlt = 1). Role = TaxAdvisor: Steuerkanzlei.
+    # Items: text|price from|price to|unit|quantity up to (quantity missing = 1). Role = TaxAdvisor: tax adviser.
     Suppliers     = @(
         @{ Name = 'Northern Lights Print Ltd'; City = 'Manchester'; Domain = 'northernlights.example.com'; Items = @('Flyers A5, 4/4 colour, 135 gsm, 5,000 copies|150|350|flat', 'Posters A1, 4/0 colour, 100 copies|200|450|flat', 'Brochure 16 pp A4, perfect bound, 1,000 copies|1150|2300|flat', 'Business cards 85 x 55 mm, 350 gsm, 250 cards|25|39|pc|6', 'Roll-up banner 85 x 200 cm incl. case|75|120|pc|3') }
         @{ Name = 'Harbour Accountants'; Role = 'TaxAdvisor'; City = 'Manchester'; Domain = 'harbour-accountants.example.org'; Items = @('Bookkeeping as agreed|300|500|month', 'Payroll per employee|15|22|pc|14', 'VAT return (Making Tax Digital)|150|280|flat') }
@@ -209,7 +209,7 @@
     LastNames     = @('Abbott', 'Baker', 'Chaudhry', 'Dawson', 'Ellis', 'Fletcher', 'Gibson', 'Hall', 'Jenkins', 'Kelly', 'Lloyd', 'Marshall', 'Osei', 'Parker', 'Reid', 'Shaw', 'Thompson', 'Wood', 'Young', 'Ahmed', 'Brooks', 'Murray', 'Webb', 'Doyle')
     Streets       = @('High Street', 'Station Road', 'Market Street', 'Lime Avenue', 'Harbour Way', 'Park Road', 'School Lane', 'Church Street', 'Mill Road', 'Victoria Road', 'Birch Grove', 'Canal Street')
     Hotels        = @('Market Hotel', 'Lakeview Guest House', 'City Centre Hotel', 'The Linden Tree Inn')
-    # Kassenbons im Belegordner (aufgeklebt): Laden, Posten mit Preisspanne in Pfund.
+    # Till receipts in the receipt folder (stuck on): shop, items with price range in pounds.
     Shops         = @(
         @{ Name = 'Crumb & Crust Bakery'; Items = @('Coffee to go|2.20|3.60', 'Bread rolls|0.40|0.80', 'Cake for the team|12|24') }
         @{ Name = 'Central Paper Co.'; Items = @('C4 envelopes|3.90|7.50', 'Sticky tape|1.00|2.90', 'Printer paper A4|4.90|8.50') }
@@ -228,8 +228,8 @@
     Software      = @('Office suite', 'Image editing', 'Layout software', 'Antivirus', 'Remote support', 'Font library', 'Video editing')
     Systems       = @('Webmail', 'Office router', 'Agency social media account', 'Pixel Sea Images', 'Print supplier portal', 'Domain management', 'Guest Wi-Fi')
     Months        = @('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
-    # Geburtsorte im Personalbogen, Wohnorte im Gewinnspiel, Projektphasen im Zeitplan, Menue im Screendesign,
-    # Kreditkartenposten, Woerter alter Kennwoerter, Dateinamen der Notizen im Basisordner.
+    # Places of birth in the personnel form, places of residence in the prize draw, project phases in the schedule, menu in the screen design,
+    # credit card items, words of old passwords, file names of the notes in the home folder.
     BirthPlaces   = @('London', 'Manchester', 'Croydon', 'Leeds', 'Bristol', 'Liverpool', 'Brighton', 'Anytown')
     LocalCities   = @('London', 'Manchester', 'Croydon')
     Phases        = @('Concept', 'Design', 'Review', 'Production')
@@ -243,7 +243,7 @@
         @{ Name = 'Local newspaper ad'; Format = 'Ad'; File = 'Ad'; Shape = 'Portrait' }
         @{ Name = 'Social media post'; Format = 'SocialPost'; File = 'Social-Post'; Shape = 'Square' }
         @{ Name = 'Website banner'; Format = 'Banner'; File = 'Banner'; Shape = 'Landscape' }
-        # Projekttypische Lieferungen: nur, wenn Match auf den Projektnamen passt. \blaunch trifft nicht "relaunch".
+        # Project-typical deliverables: only if Match fits the project name. \blaunch does not match "relaunch".
         @{ Name = 'Brochure A4'; Format = 'Brochure'; File = 'Brochure'; Pages = 12; Layout = 'Brochure'; Match = 'brochure|catalogue|report|magazine|programme|menu|particulars' }
         @{ Name = 'Exhibition wall 3 x 2.5 m'; Format = 'TradeShowWall'; File = 'Exhibition-Wall'; Match = 'trade fair|exhibition' }
         @{ Name = 'Site board 3 x 2 m'; Format = 'SiteSign'; File = 'Site-Board'; Match = 'site sign|site board|hoarding' }
@@ -291,17 +291,17 @@
         ReadMore = 'Read more >'; WebFooter = 'Terms | Privacy | Cookie settings'; Teaser = 'Teaser headline'; ProofNote = 'colours not binding'
         ReceiptTotal = 'TOTAL GBP'; ReceiptVat = 'VAT 20%'; ReceiptNo = 'Receipt no. {0}'; Copier = 'Copier scan-to-email'; LayoutApp = 'Layout software'; PdfExport = 'PDF export'
         Anniversary = '10 years'; NewLook = 'Our new look'; CiHandbook = 'Corporate-Design-Handbook'; CiTitle = 'Corporate Design'; Letterhead = 'Letterhead'
-        # Platzhalter der Vorlagen (Briefbogen, Praesentation, Kalkulation)
+        # Placeholders of the templates (letterhead, presentation, calculation)
         TemplateAddress = @('Company', 'Name', 'Street', 'Town Postcode'); DateMask = 'DD/MM/YYYY'; Subject = 'Subject'; Point = 'Bullet point'
-        # Nummernkreise (QU-2024-0001 ...) und Postfaecher in Mailadressen
+        # Number ranges (QU-2024-0001 ...) and mailbox names in mail addresses
         OfferId = 'QU-'; OrderId = 'OC-'; InvoiceId = 'INV-'; CustomerId = 'C-'; SupplierRef = 'SR-'; MailContact = 'contact'; MailInvoice = 'accounts'
-        # Teile von Dateinamen
+        # Parts of file names
         PayslipFile = 'Payslip'; BwaFile = 'MgmtAccounts'; ReviewFile = 'Appraisal'; PressFile = 'PR'; SalaryList = 'Salaries'; CopyFile = 'Copy'; ReplyFile = 'Reply'; OldFile = 'old'; FinalNew = 'final_NEW'
         BrandBackground = 'background'; BrandHeader = 'logo_header'; BrandLight = 'logo_square_light'; BrandDark = 'logo_square_dark'; BrandTaskbar = 'edge_taskbar'; BrandNegative = 'negative'
         BrandOld = 'Old_CI_archive\Logo_old_DO_NOT_USE'; BrandGuide = 'Guide_Entra_Branding'; BrandSignIn = 'Sign-in_Page_Texts'
     }
 
-    # Unterordner unterhalb der Freigaben aus FileServer.psd1. Travel und Applications muessen zu den Altlast-Pfaden passen (Test).
+    # Subfolders below the shares from FileServer.psd1. Travel and Applications must match the legacy issue paths (test).
     FolderNames   = @{
         Incoming = 'Purchase Invoices'; Outgoing = 'Sales Invoices'; Reminders = 'Reminders'; Statements = 'Bank Statements'; Delivery = 'Delivery Notes'
         Travel = 'Travel Expenses'; CreditCard = 'Credit Card'; Payroll = 'Payroll'; Mandates = 'Direct Debits'; Offers = 'Quotes'; Orders = 'Orders'

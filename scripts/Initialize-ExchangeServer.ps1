@@ -1,28 +1,28 @@
 <#
 .SYNOPSIS
-    Bereitet die Exchange-VM vor dem Domaenenbeitritt vor.
+    Prepares the Exchange VM before the domain join.
 
 .DESCRIPTION
-    Laeuft als Azure Managed Run Command (LocalSystem) parallel zum Aufbau des Domain Controllers.
-    Startet keinen Neustart: offene Neustarts erledigt der anschliessende Domaenenbeitritt.
+    Runs as Azure Managed Run Command (LocalSystem) in parallel to the setup of the domain controller.
+    Does not restart: pending restarts are handled by the following domain join.
 
-      - Auslagerungsdatei fest auf 25 % RAM (Vorgabe Exchange Server SE)
-      - Datendisk F: als ReFS (64K, Integrity Streams aus) fuer Datenbanken und Logs
-      - deutsche Regionaleinstellungen
-      - Windows-Features laut Exchange-SE-Voraussetzungen (Mailbox-Rolle, ohne ADLDS),
-        dazu DNS-Konsole und GPMC fuer die Verwaltung vom Jump-Host aus
-      - Remote Registry auf Automatisch (Exchange-Voraussetzung)
-      - PowerShell 7 (LTS) als Laufzeit fuer winget: Die winget-CLI ist im SYSTEM-Kontext nicht
-        supportet, das Modul Microsoft.WinGet.Client laeuft nur unter PowerShell 7.
-        Exchange nutzt weiterhin nur Windows PowerShell 5.1 (Side-by-Side ist zulaessig).
-      - winget: VC++ 2012/2013 und IIS URL Rewrite,
-        Fallback fuer die Exchange-Voraussetzungen: Microsoft-Download mit SHA256-Pruefung
-      - CSS-Exchange-Diagnose (HealthChecker, SetupAssist, SetupLogReviewer) nach C:\ExchangeLab\Tools
-      - Exchange-SE-ISO laden (SHA256-Pruefung, Neudownload bei Abweichung) und entpacken,
-        UCMA 4.0 aus \UCMARedist installieren
-      - optional Let's-Encrypt-Wildcard-Zertifikat ueber die Managed Identity der VM
+      - page file fixed at 25 % of RAM (Exchange Server SE requirement)
+      - data disk F: as ReFS (64K, integrity streams off) for databases and logs
+      - regional settings of the lab language (locale, German keyboard)
+      - Windows features as required by Exchange SE (Mailbox role, without ADLDS),
+        plus DNS console and GPMC for administration from the jump host
+      - Remote Registry set to Automatic (Exchange requirement)
+      - PowerShell 7 (LTS) as runtime for winget: the winget CLI is not supported in the SYSTEM
+        context, the module Microsoft.WinGet.Client runs only under PowerShell 7.
+        Exchange still uses only Windows PowerShell 5.1 (side by side is supported).
+      - winget: VC++ 2012/2013 and IIS URL Rewrite,
+        fallback for the Exchange prerequisites: Microsoft download with SHA256 check
+      - CSS-Exchange diagnostics (HealthChecker, SetupAssist, SetupLogReviewer) to C:\ExchangeLab\Tools
+      - download the Exchange SE ISO (SHA256 check, new download on mismatch) and extract it,
+        install UCMA 4.0 from \UCMARedist
+      - optional Let's Encrypt wildcard certificate through the managed identity of the VM
 
-    Das Skript ist idempotent und enthaelt bewusst nur ASCII-Zeichen (Windows PowerShell 5.1).
+    The script is idempotent and deliberately contains only ASCII characters (Windows PowerShell 5.1).
 #>
 [CmdletBinding()]
 param(
@@ -32,7 +32,7 @@ param(
     [Parameter(Mandatory)]
     [string] $IsoUri,
 
-    # SHA256 des ISO; leer = keine Pruefung (eigenes ISO ohne bekannten Hash).
+    # SHA256 of the ISO; empty = no check (own ISO without a known hash).
     [string] $IsoSha256 = '',
 
     [Parameter(Mandatory)]
@@ -44,7 +44,7 @@ param(
     [ValidateSet('true', 'false')]
     [string] $LetsEncryptStaging = 'false',
 
-    # Sprache der Lab-Daten: Gebietsschema der VM (de = de-DE, en = en-GB mit deutscher Tastatur).
+    # Language of the lab data: locale of the VM (de = de-DE, en = en-GB with German keyboard).
     [ValidateSet('de', 'en')]
     [string] $LabLanguage = 'de'
 )
@@ -61,12 +61,12 @@ $CertDir = 'C:\Certificates'
 $ToolsDir = Join-Path $LabRoot 'Tools'
 $PoshAcmeHome = 'C:\ProgramData\Posh-ACME'
 $PwshExe = Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'
-# Feste Modulversionen aus der PowerShell Gallery (getestet), damit eine neue Version kein Deployment bricht.
+# Fixed module versions from the PowerShell Gallery (tested), so that a new version does not break a deployment.
 $PoshAcmeVersion = '4.35.0'
 $WinGetClientVersion = '1.29.380'
 
-# Diagnose-Skripte aus microsoft/CSS-Exchange, festes Release (SHA256 aus den Release-Assets,
-# Dateien von Microsoft signiert). Beim Aktualisieren Tag und Hashes gemeinsam aendern.
+# Diagnostic scripts from microsoft/CSS-Exchange, fixed release (SHA256 from the release assets,
+# files signed by Microsoft). When updating, change the tag and the hashes together.
 $CssExchangeRelease = 'v26.11.03.2200'
 $LabTools = @(
     @{ Name = 'HealthChecker.ps1'; Sha256 = '512532445dc02b2b0a37d5ab6b7520f9cf5697df11797de3677c47136ebaaa18' }
@@ -77,7 +77,7 @@ $LabTools = @(
     $_
 }
 
-# PowerShell 7 LTS, Quelle: GitHub-Release PowerShell/PowerShell (SHA256 aus den Release-Assets).
+# PowerShell 7 LTS, source: GitHub release PowerShell/PowerShell (SHA256 from the release assets).
 $PowerShell7 = @{
     Id        = 'Microsoft.PowerShell'
     Url       = 'https://github.com/PowerShell/PowerShell/releases/download/v7.6.9/PowerShell-7.6.9-win-x64.msi'
@@ -85,7 +85,7 @@ $PowerShell7 = @{
     Arguments = '/quiet /norestart ADD_PATH=1 DISABLE_TELEMETRY=1 USE_MU=0 ENABLE_MU=0'
 }
 
-# Laeuft unter PowerShell 7 als SYSTEM und installiert die uebergebenen winget-Pakete maschinenweit.
+# Runs under PowerShell 7 as SYSTEM and installs the given winget packages machine-wide.
 $WinGetHelperScript = @'
 param([Parameter(Mandatory)][string] $Ids, [Parameter(Mandatory)][string] $ModuleVersion)
 $ErrorActionPreference = 'Stop'
@@ -109,7 +109,7 @@ foreach ($id in $Ids.Split(',')) {
 New-Item -Path $LogDir, $InstallDir -ItemType Directory -Force | Out-Null
 $LogFile = Join-Path $LogDir 'Initialize-ExchangeServer.log'
 
-# Voraussetzungen fuer Exchange Server SE (Mailbox, Desktop Experience), Quelle:
+# Prerequisites for Exchange Server SE (Mailbox, Desktop Experience), source:
 # https://learn.microsoft.com/exchange/plan-and-deploy/prerequisites
 $ExchangeWindowsFeatures = @(
     'Server-Media-Foundation', 'NET-Framework-45-Core', 'NET-Framework-45-ASPNET', 'NET-WCF-HTTP-Activation45',
@@ -122,11 +122,11 @@ $ExchangeWindowsFeatures = @(
     'Windows-Identity-Foundation', 'RSAT-ADDS', 'RSAT-AD-PowerShell'
 )
 
-# Keine Exchange-Voraussetzung: DNS-Konsole und GPMC, damit der Exchange-Server als Jump-Host
-# fuer DNS und Gruppenrichtlinien reicht und niemand dafuer auf den DC muss.
+# Not an Exchange prerequisite: DNS console and GPMC, so that the Exchange server is enough as jump host
+# for DNS and Group Policy and nobody has to go to the DC for that.
 $AdminToolFeatures = @('RSAT-DNS-Server', 'GPMC')
 
-# Pflicht-Pakete. Fallback-Daten (URL, SHA256) stammen aus den winget-Manifesten.
+# Required packages. Fallback data (URL, SHA256) come from the winget manifests.
 $RequiredPackages = @(
     @{
         Id        = 'Microsoft.VCRedist.2012.x64'
@@ -156,25 +156,25 @@ function Write-LabLog {
 }
 
 function Invoke-NativeCommand {
-    # Externes Programm mit Ausgabe und Exit-Code. Windows PowerShell 5.1 wirft bei "2>&1" unter ErrorActionPreference
-    # Stop schon die erste stderr-Zeile als Fehler, bevor der Exit-Code pruefbar ist (Testdeployment 2026-11-26).
+    # External program with output and exit code. Windows PowerShell 5.1 with "2>&1" under ErrorActionPreference
+    # Stop throws the first stderr line as an error before the exit code can be checked (test deployment 2026-11-26).
     param(
         [Parameter(Mandatory)][string] $FilePath,
         [string[]] $ArgumentList = @(),
         [int[]] $SuccessExitCodes = @(0),
         [switch] $NoThrow
     )
-    $null = Get-Command -Name $FilePath -CommandType Application -ErrorAction Stop  # sonst bliebe ein alter Exit-Code stehen
+    $null = Get-Command -Name $FilePath -CommandType Application -ErrorAction Stop  # otherwise an old exit code would remain
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try { $raw = @(& $FilePath @ArgumentList 2>&1) }
     finally { $ErrorActionPreference = $previousPreference }
     $exitCode = $LASTEXITCODE
     $output = @($raw | ForEach-Object { "$_" })
-    # stdout allein (z. B. Zusammenfassungen): Die Reihenfolge gegenueber stderr ist bei 2>&1 nicht garantiert.
+    # stdout only (e.g. summaries): the order relative to stderr is not guaranteed with 2>&1.
     $stdOut = @($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
     if ($SuccessExitCodes -notcontains $exitCode -and -not $NoThrow) {
-        throw ('{0} endete mit Exit-Code {1}: {2}' -f (Split-Path -Path $FilePath -Leaf), $exitCode, (($output | Select-Object -Last 5) -join ' '))
+        throw ('{0} exited with exit code {1}: {2}' -f (Split-Path -Path $FilePath -Leaf), $exitCode, (($output | Select-Object -Last 5) -join ' '))
     }
     [pscustomobject]@{ ExitCode = $exitCode; Output = $output; StdOut = $stdOut }
 }
@@ -191,7 +191,7 @@ function Invoke-WithRetry {
             return & $ScriptBlock
         }
         catch {
-            Write-LabLog "$Activity - Versuch $i/$Attempts fehlgeschlagen: $($_.Exception.Message)"
+            Write-LabLog "$Activity - attempt $i/$Attempts failed: $($_.Exception.Message)"
             if ($i -eq $Attempts) { throw }
             Start-Sleep -Seconds $DelaySeconds
         }
@@ -205,16 +205,16 @@ function Initialize-PageFile {
     if ($computerSystem.AutomaticManagedPagefile) {
         Set-CimInstance -InputObject $computerSystem -Property @{ AutomaticManagedPagefile = $false }
     }
-    # Direkt in der Registry statt per Win32_PageFileSetting: New-CimInstance scheitert dort mit
-    # "Generic failure". Wirksam nach dem naechsten Neustart (Domaenenbeitritt).
+    # Directly in the registry instead of Win32_PageFileSetting: New-CimInstance fails there with
+    # "Generic failure". Takes effect after the next restart (domain join).
     $memoryKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'
     Set-ItemProperty -Path $memoryKey -Name 'PagingFiles' -Value @("C:\pagefile.sys $sizeMb $sizeMb") -Type MultiString
-    Write-LabLog "Auslagerungsdatei C:\pagefile.sys fest auf $sizeMb MB (25 % RAM), aktiv nach Neustart."
+    Write-LabLog "Page file C:\pagefile.sys fixed at $sizeMb MB (25 % of RAM), active after restart."
 }
 
 function Initialize-DataDisk {
     if (Get-Volume -DriveLetter 'F' -ErrorAction SilentlyContinue) {
-        Write-LabLog 'Laufwerk F: existiert bereits.'
+        Write-LabLog 'Drive F: already exists.'
         return
     }
 
@@ -225,23 +225,23 @@ function Initialize-DataDisk {
 
     $disk = Get-Disk | Where-Object PartitionStyle -EQ 'RAW' | Sort-Object Number | Select-Object -First 1
     if (-not $disk) {
-        throw 'Keine uninitialisierte Datendisk gefunden.'
+        throw 'No uninitialized data disk found.'
     }
 
     Initialize-Disk -Number $disk.Number -PartitionStyle GPT
     New-Partition -DiskNumber $disk.Number -UseMaximumSize -DriveLetter 'F' | Out-Null
     Format-Volume -DriveLetter 'F' -FileSystem ReFS -AllocationUnitSize 65536 -SetIntegrityStreams $false -NewFileSystemLabel 'ExchangeData' -Confirm:$false | Out-Null
-    Write-LabLog "Datendisk $($disk.Number) als F: (ReFS, 64K, Integrity Streams aus) formatiert."
+    Write-LabLog "Data disk $($disk.Number) formatted as F: (ReFS, 64K, integrity streams off)."
 }
 
 function Initialize-RegionalSetting {
-    # Gebietsschema der Lab-Sprache. Zeitzone immer W. Europe (Wartungszeiten). Englisch mit deutschem
-    # Tastaturlayout, weil die Azubis an deutschen Tastaturen sitzen.
+    # Locale of the lab language. Time zone always W. Europe (maintenance times). English with a German
+    # keyboard layout, because the trainees sit at German keyboards.
     $setting = @{
         de = @{ Culture = 'de-DE'; GeoId = 94; InputMethod = '0407:00000407' }
         en = @{ Culture = 'en-GB'; GeoId = 242; InputMethod = '0809:00000407' }
     }[$LabLanguage]
-    Write-LabLog "Setze Regionaleinstellungen $($setting.Culture) (Zeitzone, Gebietsschema, Tastatur)."
+    Write-LabLog "Setting regional settings $($setting.Culture) (time zone, locale, keyboard)."
     Set-TimeZone -Id 'W. Europe Standard Time'
     Set-WinSystemLocale -SystemLocale $setting.Culture
     Set-WinHomeLocation -GeoId $setting.GeoId
@@ -251,25 +251,25 @@ function Initialize-RegionalSetting {
     $languageList[0].InputMethodTips.Add($setting.InputMethod)
     Set-WinUserLanguageList -LanguageList $languageList -Force
     if (Get-Command -Name Copy-UserInternationalSettingsToSystem -ErrorAction SilentlyContinue) {
-        # Uebernimmt die Einstellungen fuer Anmeldebildschirm und neue Benutzerprofile.
+        # Copies the settings to the sign-in screen and new user profiles.
         Copy-UserInternationalSettingsToSystem -WelcomeScreen $true -NewUser $true
     }
 }
 
 function Install-ExchangeWindowsFeature {
-    # Wiederholt, weil der Servicing Stack kurz nach dem Start noch beschaeftigt sein kann.
-    $result = Invoke-WithRetry -Activity 'Windows-Features' -Attempts 3 -DelaySeconds 120 -ScriptBlock {
+    # Repeated, because the servicing stack can still be busy shortly after the start.
+    $result = Invoke-WithRetry -Activity 'Windows features' -Attempts 3 -DelaySeconds 120 -ScriptBlock {
         $featureResult = Install-WindowsFeature -Name ($ExchangeWindowsFeatures + $AdminToolFeatures)
         if (-not $featureResult.Success) {
-            throw "Installation der Windows-Features fuer Exchange und Verwaltung fehlgeschlagen (Exit-Code $($featureResult.ExitCode))."
+            throw "Installation of the Windows features for Exchange and administration failed (exit code $($featureResult.ExitCode))."
         }
         $featureResult
     }
-    Write-LabLog "Windows-Features installiert (Neustart erforderlich: $($result.RestartNeeded))."
+    Write-LabLog "Windows features installed (restart required: $($result.RestartNeeded))."
 
     Set-Service -Name RemoteRegistry -StartupType Automatic
     Start-Service -Name RemoteRegistry
-    Write-LabLog 'Remote Registry auf Automatisch gesetzt und gestartet.'
+    Write-LabLog 'Remote Registry set to Automatic and started.'
 }
 
 function Initialize-PowerShellGallery {
@@ -280,7 +280,7 @@ function Initialize-PowerShellGallery {
 }
 
 function Save-VerifiedDownload {
-    # Laedt eine Datei und prueft den SHA256. Bei Abweichung wird die Datei geloescht und abgebrochen.
+    # Downloads a file and checks the SHA256. On mismatch the file is deleted and the run stops.
     param(
         [Parameter(Mandatory)][string] $Url,
         [Parameter(Mandatory)][string] $Destination,
@@ -294,12 +294,12 @@ function Save-VerifiedDownload {
     $hash = (Get-FileHash -Path $Destination -Algorithm SHA256).Hash
     if ($hash -ne $Sha256) {
         Remove-Item -Path $Destination -Force -ErrorAction SilentlyContinue
-        throw "SHA256 von $Name passt nicht (erwartet $Sha256, erhalten $hash)."
+        throw "SHA256 of $Name does not match (expected $Sha256, got $hash)."
     }
 }
 
 function Invoke-Installer {
-    # Exit 1618: Eine andere Installation laeuft gerade (z. B. Windows Update im Hintergrund). Dann warten und wiederholen.
+    # Exit 1618: another installation is running (e.g. Windows Update in the background). Then wait and repeat.
     param(
         [Parameter(Mandatory)][string] $FilePath,
         [Parameter(Mandatory)][string] $ArgumentList,
@@ -309,7 +309,7 @@ function Invoke-Installer {
     for ($attempt = 1; ; $attempt++) {
         $process = Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -Wait -PassThru
         if ($process.ExitCode -ne 1618 -or $attempt -ge $attempts) { return $process.ExitCode }
-        Write-LabLog "${Name}: andere Installation laeuft (Exit-Code 1618), neuer Versuch in 60 Sekunden ($attempt/$attempts)."
+        Write-LabLog "${Name}: another installation is running (exit code 1618), next attempt in 60 seconds ($attempt/$attempts)."
         Start-Sleep -Seconds 60
     }
 }
@@ -328,38 +328,38 @@ function Install-PackageFromDownload {
         $exitCode = Invoke-Installer -FilePath $target -ArgumentList $Package.Arguments -Name $Package.Id
     }
     if ($exitCode -notin 0, 1638, 3010) {
-        throw "Installation von $($Package.Id) per Download fehlgeschlagen (Exit-Code $exitCode)."
+        throw "Installation of $($Package.Id) by download failed (exit code $exitCode)."
     }
-    Write-LabLog "$($Package.Id) per Microsoft-Download installiert (Exit-Code $exitCode)."
+    Write-LabLog "$($Package.Id) installed from the Microsoft download (exit code $exitCode)."
 }
 
 function Save-LabTool {
-    # Nicht fatal: Die Diagnose-Skripte sind Komfort fuer die Azubis und duerfen das Lab nicht blockieren.
+    # Not fatal: the diagnostic scripts are a convenience for the trainees and must not block the lab.
     New-Item -Path $ToolsDir -ItemType Directory -Force | Out-Null
     foreach ($tool in $LabTools) {
         $target = Join-Path $ToolsDir $tool.Name
         if ((Test-Path -Path $target) -and (Get-FileHash -Path $target -Algorithm SHA256).Hash -eq $tool.Sha256) {
-            Write-LabLog "$($tool.Name) bereits vorhanden."
+            Write-LabLog "$($tool.Name) already present."
             continue
         }
         try {
             Save-VerifiedDownload -Url $tool.Url -Destination $target -Sha256 $tool.Sha256 -Name $tool.Name
-            Write-LabLog "$($tool.Name) nach $ToolsDir geladen."
+            Write-LabLog "$($tool.Name) downloaded to $ToolsDir."
         }
         catch {
-            Write-LabLog "WARNUNG: $($tool.Name) nicht geladen: $($_.Exception.Message)"
+            Write-LabLog "WARNING: $($tool.Name) not downloaded: $($_.Exception.Message)"
         }
     }
 }
 
 function Install-PowerShell7 {
     if (Test-Path -Path $PwshExe) {
-        Write-LabLog "PowerShell 7 bereits vorhanden: $PwshExe"
+        Write-LabLog "PowerShell 7 already present: $PwshExe"
         return
     }
     Install-PackageFromDownload -Package $PowerShell7
     if (-not (Test-Path -Path $PwshExe)) {
-        throw "PowerShell 7 nach der Installation nicht gefunden ($PwshExe)."
+        throw "PowerShell 7 not found after the installation ($PwshExe)."
     }
 }
 
@@ -392,12 +392,12 @@ function Install-LabSoftware {
         $status = Invoke-WinGetInstall -Ids @($RequiredPackages | ForEach-Object { $_.Id })
     }
     catch {
-        Write-LabLog "WARNUNG: winget nicht nutzbar: $($_.Exception.Message)"
+        Write-LabLog "WARNING: winget not usable: $($_.Exception.Message)"
     }
 
     foreach ($package in $RequiredPackages) {
         if ($status[$package.Id] -ne 'Ok') {
-            Write-LabLog "$($package.Id) nicht per winget installiert, nutze Microsoft-Download."
+            Write-LabLog "$($package.Id) not installed by winget, using the Microsoft download."
             Install-PackageFromDownload -Package $package
         }
     }
@@ -408,16 +408,16 @@ function Test-IsoHash {
     if (-not $IsoSha256) { return $true }
     $hash = (Get-FileHash -Path $Path -Algorithm SHA256).Hash
     if ($hash -eq $IsoSha256) { return $true }
-    Write-LabLog "SHA256 des Exchange-ISO passt nicht (erwartet $IsoSha256, erhalten $hash)."
+    Write-LabLog "SHA256 of the Exchange ISO does not match (expected $IsoSha256, got $hash)."
     return $false
 }
 
 function Get-ExchangeMedium {
-    # Fertig-Marke statt "Setup.exe vorhanden": Eine abgebrochene Kopie wird beim naechsten Lauf vervollstaendigt.
+    # Done marker instead of "Setup.exe present": an aborted copy is completed in the next run.
     $setupExe = Join-Path $MediaDir 'Setup.exe'
     $completeMarker = Join-Path $MediaDir 'lab-media-complete.txt'
     if (Test-Path -Path $completeMarker) {
-        Write-LabLog "Exchange-Medium bereits vorhanden: $setupExe"
+        Write-LabLog "Exchange media already present: $setupExe"
         return
     }
 
@@ -426,28 +426,28 @@ function Get-ExchangeMedium {
         Remove-Item -Path $isoPath -Force
     }
     if (-not (Test-Path -Path $isoPath)) {
-        Write-LabLog "Lade Exchange-ISO von $IsoUri."
-        Invoke-WithRetry -Activity 'Download Exchange-ISO' -Attempts 3 -DelaySeconds 60 -ScriptBlock {
+        Write-LabLog "Downloading the Exchange ISO from $IsoUri."
+        Invoke-WithRetry -Activity 'Download Exchange ISO' -Attempts 3 -DelaySeconds 60 -ScriptBlock {
             Remove-Item -Path $isoPath -Force -ErrorAction SilentlyContinue
             try {
                 Start-BitsTransfer -Source $IsoUri -Destination $isoPath -Priority Foreground
             }
             catch {
-                # BITS ist im SYSTEM-Kontext nicht immer verfuegbar.
-                Write-LabLog "BITS nicht nutzbar ($($_.Exception.Message)), lade per WebClient."
+                # BITS is not always available in the SYSTEM context.
+                Write-LabLog "BITS not usable ($($_.Exception.Message)), downloading with WebClient."
                 $client = New-Object -TypeName System.Net.WebClient
                 try { $client.DownloadFile($IsoUri, $isoPath) } finally { $client.Dispose() }
             }
             if (-not (Test-IsoHash -Path $isoPath)) {
                 Remove-Item -Path $isoPath -Force
-                throw 'Exchange-ISO unvollstaendig oder veraendert.'
+                throw 'Exchange ISO incomplete or modified.'
             }
         }
-        Write-LabLog 'Exchange-ISO geladen.'
+        Write-LabLog 'Exchange ISO downloaded.'
     }
 
-    Write-LabLog 'Entpacke Exchange-ISO.'
-    # Aus einem abgebrochenen Lauf kann das ISO noch eingebunden sein.
+    Write-LabLog 'Extracting the Exchange ISO.'
+    # The ISO can still be mounted from an aborted run.
     $image = Get-DiskImage -ImagePath $isoPath
     if (-not $image.Attached) {
         $image = Mount-DiskImage -ImagePath $isoPath -PassThru
@@ -455,41 +455,41 @@ function Get-ExchangeMedium {
     try {
         $driveLetter = ($image | Get-Volume).DriveLetter
         New-Item -Path $MediaDir -ItemType Directory -Force | Out-Null
-        # robocopy: Exit 0-7 = Erfolg (Bits fuer kopiert/zusaetzlich/abweichend), ab 8 Fehler.
+        # robocopy: exit 0-7 = success (bits for copied/extra/mismatched), 8 and above = error.
         Invoke-NativeCommand -FilePath 'robocopy.exe' -ArgumentList @("${driveLetter}:\", $MediaDir, '/E', '/NFL', '/NDL', '/NJH', '/NJS', '/NP') -SuccessExitCodes (0..7) | Out-Null
     }
     finally {
         Dismount-DiskImage -ImagePath $isoPath | Out-Null
     }
     if (-not (Test-Path -Path $setupExe)) {
-        throw "Setup.exe fehlt nach dem Entpacken ($MediaDir)."
+        throw "Setup.exe missing after extraction ($MediaDir)."
     }
     Set-Content -Path $completeMarker -Value (Get-Date -Format o) -Encoding ASCII
     Remove-Item -Path $isoPath -Force
 
     $version = (Get-Item -Path $setupExe).VersionInfo.ProductVersion
-    Write-LabLog "Exchange-Medium bereit, Setup-Version $version."
+    Write-LabLog "Exchange media ready, setup version $version."
 }
 
 function Install-Ucma {
     $installed = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
         Where-Object { $_.DisplayName -like '*Unified Communications Managed API 4.0*' }
     if ($installed) {
-        Write-LabLog 'UCMA 4.0 bereits installiert.'
+        Write-LabLog 'UCMA 4.0 already installed.'
         return
     }
 
     $ucmaSetup = Join-Path $MediaDir 'UCMARedist\Setup.exe'
     $exitCode = Invoke-Installer -FilePath $ucmaSetup -ArgumentList '/quiet /norestart' -Name 'UCMA 4.0'
     if ($exitCode -notin 0, 3010) {
-        throw "UCMA-Installation fehlgeschlagen (Exit-Code $exitCode)."
+        throw "UCMA installation failed (exit code $exitCode)."
     }
-    Write-LabLog "UCMA 4.0 installiert (Exit-Code $exitCode)."
+    Write-LabLog "UCMA 4.0 installed (exit code $exitCode)."
 }
 
 function Request-LabCertificate {
     if ($EnableLetsEncrypt -ne 'true') {
-        Write-LabLog "Let's Encrypt deaktiviert, kein Zertifikat angefordert."
+        Write-LabLog "Let's Encrypt turned off, no certificate requested."
         return
     }
 
@@ -507,18 +507,18 @@ function Request-LabCertificate {
         Import-Module -Name Posh-ACME -RequiredVersion $PoshAcmeVersion
 
         if ($LetsEncryptStaging -eq 'true') { Set-PAServer -DirectoryUrl LE_STAGE } else { Set-PAServer -DirectoryUrl LE_PROD }
-        # Ohne Konto wirft Get-PACertificate einen terminierenden Fehler.
+        # Without an account Get-PACertificate throws a terminating error.
         if (-not (Get-PAAccount)) {
             New-PAAccount -AcceptTOS | Out-Null
-            Write-LabLog 'ACME-Konto angelegt.'
+            Write-LabLog 'ACME account created.'
         }
 
         $domain = "*.$PublicDomainName"
         $certificate = Get-PACertificate -MainDomain $domain -ErrorAction SilentlyContinue
         if (-not $certificate -or $certificate.NotAfter -lt (Get-Date).AddDays(30)) {
             $pluginArgs = @{ AZSubscriptionId = $SubscriptionId; AZUseIMDS = $true }
-            # Mehrere Versuche: die Rollenzuweisung der Managed Identity kann einige Minuten brauchen.
-            $certificate = Invoke-WithRetry -Activity "Let's-Encrypt-Zertifikat $domain" -Attempts 5 -DelaySeconds 120 -ScriptBlock {
+            # Several attempts: the role assignment of the managed identity can take a few minutes.
+            $certificate = Invoke-WithRetry -Activity "Let's Encrypt certificate $domain" -Attempts 5 -DelaySeconds 120 -ScriptBlock {
                 New-PACertificate -Domain $domain -AcceptTOS -Plugin Azure -PluginArgs $pluginArgs -Force
             }
         }
@@ -528,19 +528,19 @@ function Request-LabCertificate {
                 Copy-Item -Path $file -Destination $CertDir -Force
             }
         }
-        # Privater Schluessel: nur Administratoren und SYSTEM.
+        # Private key: only administrators and SYSTEM.
         Invoke-NativeCommand -FilePath 'icacls.exe' -ArgumentList @($CertDir, '/inheritance:r', '/grant:r', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-18:(OI)(CI)F') | Out-Null
-        Write-LabLog "Zertifikat $domain (gueltig bis $($certificate.NotAfter)) nach $CertDir kopiert."
+        Write-LabLog "Certificate $domain (valid until $($certificate.NotAfter)) copied to $CertDir."
     }
     catch {
-        # Nicht fatal: Exchange laeuft mit dem selbstsignierten Zertifikat weiter.
-        Write-LabLog "WARNUNG: Let's-Encrypt-Zertifikat konnte nicht erstellt werden: $($_.Exception.Message)"
+        # Not fatal: Exchange keeps running with the self-signed certificate.
+        Write-LabLog "WARNING: Let's Encrypt certificate could not be created: $($_.Exception.Message)"
         Set-Content -Path (Join-Path $LabRoot 'letsencrypt-failed.txt') -Value $_.Exception.Message -Encoding ASCII
     }
 }
 
 try {
-    Write-LabLog "Start (oeffentliche Domain $PublicDomainName)."
+    Write-LabLog "Start (public domain $PublicDomainName)."
     Initialize-PageFile
     Initialize-DataDisk
     Initialize-RegionalSetting
@@ -550,11 +550,11 @@ try {
     Get-ExchangeMedium
     Install-Ucma
     Request-LabCertificate
-    Write-LabLog 'Ende ohne Fehler.'
+    Write-LabLog 'Finished without errors.'
     exit 0
 }
 catch {
-    Write-LabLog "FEHLER: $($_.Exception.Message)"
+    Write-LabLog "ERROR: $($_.Exception.Message)"
     Write-LabLog $_.ScriptStackTrace
     exit 1
 }

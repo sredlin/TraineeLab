@@ -1,19 +1,19 @@
 <#
 .SYNOPSIS
-    Wartet nach dem Domaenenbeitritt, bis der Neustart der JsonADDomainExtension erfolgt ist.
+    Waits after the domain join until the restart of the JsonADDomainExtension has happened.
 
 .DESCRIPTION
-    Laeuft als Azure Managed Run Command (LocalSystem) direkt nach der Extension JoinDomain.
-    Die Extension meldet Erfolg und startet die VM erst danach neu. Faehrt Windows langsam herunter
-    (beim Fileserver nach 60 GB Beispieldaten ueber eine Minute), startet der naechste Run Command
-    noch vor dem Neustart und wird von ihm abgebrochen.
+    Runs as Azure Managed Run Command (LocalSystem) directly after the JoinDomain extension.
+    The extension reports success and restarts the VM only afterwards. If Windows shuts down slowly
+    (on the file server after 60 GB of sample data more than a minute), the next Run Command starts
+    before the restart and is aborted by it.
 
-    Dieser Run Command faengt das ab: Er endet sofort, wenn der Neustart schon erfolgt ist, und wartet
-    sonst, bis ihn der Neustart beendet. Im Template steht treatFailureAsDeploymentFailure = false,
-    der Abbruch laesst das Deployment also nicht scheitern. Der folgende Run Command startet in beiden
-    Faellen erst nach dem Neustart.
+    This Run Command catches that: it ends at once if the restart has already happened, and otherwise
+    waits until the restart ends it. The template sets treatFailureAsDeploymentFailure = false,
+    so the abort does not fail the deployment. In both cases the following Run Command starts only
+    after the restart.
 
-    Das Skript enthaelt bewusst nur ASCII-Zeichen (Windows PowerShell 5.1).
+    The script deliberately contains only ASCII characters (Windows PowerShell 5.1).
 #>
 [CmdletBinding()]
 param(
@@ -33,24 +33,24 @@ function Write-LabLog {
 
 try {
     New-Item -Path $LogDir -ItemType Directory -Force | Out-Null
-    # Den Schluessel legt der Domaenenbeitritt an, erst der Neustart entfernt ihn.
+    # The domain join creates the key, only the restart removes it.
     $joinKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\JoinDomain'
     $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
     if (Test-Path -Path $joinKey) {
-        Write-LabLog 'Neustart nach Domaenenbeitritt steht aus, warte darauf.'
+        Write-LabLog 'Restart after domain join is pending, waiting for it.'
     }
     while (Test-Path -Path $joinKey) {
         if ((Get-Date) -gt $deadline) {
-            throw "Neustart nach Domaenenbeitritt nach $TimeoutMinutes Minuten nicht erfolgt."
+            throw "Restart after domain join did not happen within $TimeoutMinutes minutes."
         }
         Start-Sleep -Seconds 10
     }
 
     $computerSystem = Get-CimInstance -ClassName Win32_ComputerSystem
-    Write-LabLog "Neustart nach Domaenenbeitritt erfolgt (Domain: $($computerSystem.Domain))."
+    Write-LabLog "Restart after domain join done (domain: $($computerSystem.Domain))."
     exit 0
 }
 catch {
-    Write-LabLog "FEHLER: $($_.Exception.Message)"
+    Write-LabLog "ERROR: $($_.Exception.Message)"
     exit 1
 }

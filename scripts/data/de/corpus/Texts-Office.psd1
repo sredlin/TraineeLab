@@ -1,4 +1,4 @@
-﻿# Protokolle, Briefe, Rundschreiben, Notizen (siehe README.md)
+﻿# Minutes, letters, circulars, notes (see README.md)
 @{
     MinutesTopic   = @(
         @{ Title = 'Auslastung'; Text = 'Wir liegen im {Monat} {Prozent} % über Plan, {KollegeVorname} hat {Stunden} Stunden offen. Mehr geht nicht.

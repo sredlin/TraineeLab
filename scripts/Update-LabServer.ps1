@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
-    Installiert einmalig alle verfuegbaren Updates (Windows und Microsoft Update inkl. Exchange-SU).
+    Installs all available updates once (Windows and Microsoft Update including the Exchange SU).
 
 .DESCRIPTION
-    Wird nach der Exchange-Installation als Startup-Task (SYSTEM) auf DC und Exchange-Server registriert.
-    Nutzt die Windows-Update-COM-API, registriert vorher den Microsoft-Update-Dienst (fuer Exchange-SUs).
-    Startet bei Bedarf neu und laeuft dann erneut, maximal MaxRuns-mal. Danach entfernt sich der Task.
-    Weitere Updates sind danach Aufgabe der Administratoren (Patch-Modus der VMs ist 'Manual').
+    Registered as a startup task (SYSTEM) on the DC and the Exchange server after the Exchange installation.
+    Uses the Windows Update COM API and registers the Microsoft Update service first (for Exchange SUs).
+    Restarts when needed and then runs again, at most MaxRuns times. Afterwards the task removes itself.
+    Further updates are then the administrators' job (patch mode of the VMs is 'Manual').
 
-    Das Skript enthaelt bewusst nur ASCII-Zeichen (Windows PowerShell 5.1).
+    The script deliberately contains only ASCII characters (Windows PowerShell 5.1).
 #>
 [CmdletBinding()]
 param(
@@ -36,7 +36,7 @@ function Write-LabLog {
 
 function Unregister-UpdateTask {
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
-    Write-LabLog "Task $TaskName entfernt."
+    Write-LabLog "Task $TaskName removed."
 }
 
 try {
@@ -46,17 +46,17 @@ try {
     }
     Set-Content -Path $CounterFile -Value $run -Encoding ASCII
     if ($run -gt $MaxRuns) {
-        Write-LabLog "Maximale Anzahl Durchlaeufe ($MaxRuns) erreicht."
+        Write-LabLog "Maximum number of runs ($MaxRuns) reached."
         Unregister-UpdateTask
         exit 0
     }
-    Write-LabLog "Update-Durchlauf $run von maximal $MaxRuns."
+    Write-LabLog "Update run $run of at most $MaxRuns."
 
     $serviceManager = New-Object -ComObject Microsoft.Update.ServiceManager
     $registered = @($serviceManager.Services | Where-Object { $_.ServiceID -eq $MicrosoftUpdateServiceId })
     if (-not $registered) {
         $serviceManager.AddService2($MicrosoftUpdateServiceId, 7, '') | Out-Null
-        Write-LabLog 'Microsoft-Update-Dienst registriert.'
+        Write-LabLog 'Microsoft Update service registered.'
     }
 
     $session = New-Object -ComObject Microsoft.Update.Session
@@ -64,11 +64,11 @@ try {
     $searcher.ServerSelection = 3
     $searcher.ServiceID = $MicrosoftUpdateServiceId
 
-    # Ohne Neustartbedarf sofort erneut suchen: manche Updates erscheinen erst nach anderen.
+    # Without a pending restart search again at once: some updates appear only after others.
     for ($round = 1; $round -le 3; $round++) {
         $searchResult = $searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
         if ($searchResult.Updates.Count -eq 0) {
-            Write-LabLog 'Keine ausstehenden Updates.'
+            Write-LabLog 'No pending updates.'
             Unregister-UpdateTask
             exit 0
         }
@@ -78,7 +78,7 @@ try {
             if (-not $update.EulaAccepted) {
                 $update.AcceptEula()
             }
-            Write-LabLog "Gefunden: $($update.Title)"
+            Write-LabLog "Found: $($update.Title)"
             $updates.Add($update) | Out-Null
         }
 
@@ -89,18 +89,18 @@ try {
         $installer = $session.CreateUpdateInstaller()
         $installer.Updates = $updates
         $installResult = $installer.Install()
-        Write-LabLog "Installation beendet, ResultCode $($installResult.ResultCode), Neustart erforderlich: $($installResult.RebootRequired)."
+        Write-LabLog "Installation finished, ResultCode $($installResult.ResultCode), restart required: $($installResult.RebootRequired)."
 
         if ($installResult.RebootRequired) {
-            Write-LabLog 'Neustart in 60 Sekunden, danach naechster Durchlauf.'
-            & shutdown.exe /r /t 60 /c 'ExchangeLab: Neustart nach Updates' /d p:2:17 | Out-Null
+            Write-LabLog 'Restart in 60 seconds, then the next run.'
+            & shutdown.exe /r /t 60 /c 'ExchangeLab: restart after updates' /d p:2:17 | Out-Null
             exit 0
         }
     }
-    Write-LabLog 'Weitere Updates stehen aus, naechster Durchlauf beim naechsten Start.'
+    Write-LabLog 'More updates are pending, next run at the next start.'
     exit 0
 }
 catch {
-    Write-LabLog "FEHLER: $($_.Exception.Message)"
+    Write-LabLog "ERROR: $($_.Exception.Message)"
     exit 1
 }

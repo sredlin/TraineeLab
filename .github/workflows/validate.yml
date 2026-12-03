@@ -10,23 +10,23 @@ permissions:
 
 jobs:
   bicep:
-    name: Bicep (Lint, Build, Abgleich)
+    name: Bicep (Lint, Build, Compare)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      # Gleiche Version wie beim lokalen Build, sonst unterscheidet sich die Generator-Metadaten im JSON.
-      - name: Bicep installieren
+      # Same version as the local build, otherwise the generator metadata in the JSON differs.
+      - name: Install Bicep
         run: az bicep install --version v0.40.2
 
       - name: Lint
         run: az bicep lint --file infra/main.bicep
 
-      - name: Build und Abgleich mit azuredeploy.json
+      - name: Build and compare with azuredeploy.json
         run: |
           az bicep build --file infra/main.bicep --outfile "$RUNNER_TEMP/azuredeploy.json"
           if ! diff -u azuredeploy.json "$RUNNER_TEMP/azuredeploy.json"; then
-            echo "::error::azuredeploy.json ist nicht aktuell. Bitte 'az bicep build --file infra/main.bicep --outfile azuredeploy.json' ausfuehren und committen."
+            echo "::error::azuredeploy.json is not up to date. Run 'az bicep build --file infra/main.bicep --outfile azuredeploy.json' and commit it."
             exit 1
           fi
 
@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Module installieren
+      - name: Install modules
         shell: pwsh
         run: |
           Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
@@ -52,20 +52,20 @@ jobs:
           $config.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $config
 
-  # Die VM-Skripte laufen als Run Command unter Windows PowerShell 5.1. Dieser Job prueft sie dort: Analyzer,
-  # Laufzeittests (icacls, DPAPI, stderr nativer Befehle) und Generator mit Rastergrafik.
+  # The VM scripts run as Run Command under Windows PowerShell 5.1. This job checks them there: analyzer,
+  # runtime tests (icacls, DPAPI, stderr of native commands) and the generator with raster graphics.
   windows-powershell:
     name: Windows PowerShell 5.1 (Analyzer, Pester)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
 
-      - name: Module installieren
+      - name: Install modules
         shell: powershell
         run: |
           Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Scope CurrentUser -Force | Out-Null
           Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
-          # Das Image bringt Pester 3.4 mit; Pester 5 ist anders signiert.
+          # The image ships Pester 3.4; Pester 5 is signed differently.
           Install-Module -Name Pester -MinimumVersion 5.5.0 -Scope CurrentUser -Force -SkipPublisherCheck
           Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force
 

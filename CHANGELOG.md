@@ -13,6 +13,12 @@ The history starts with the rebuild on 2026-11-22. The earlier Exchange 2016 lab
 - **Breaking:** the template checks three inputs before it creates anything: `trainee` must be three letters a-z, `allowedRdpSourcePrefix` must not be `*`, `Any`, `Internet` or a prefix ending in `/0`, and `autoShutdownTime` must be a time in `HHmm` format. A wrong value stops the deployment during validation with a message that names the parameter ([#17](https://github.com/sredlin/TraineeLab/pull/17)).
 - The descriptions that Azure shows on the network security rules and role assignments are in English ([#17](https://github.com/sredlin/TraineeLab/pull/17)).
 - **Breaking:** the AD domain is `<k>.internal` instead of `<k>.intern`. ICANN reserved `.internal` for private networks in 2024, `.intern` is not reserved. Labs deployed before keep `<k>.intern`; redeploying one with the current template stops at the domain controller with a message. Delete the lab's resources first, then deploy again ([#18](https://github.com/sredlin/TraineeLab/pull/18)).
+- **Breaking:** the lab scripts log in English. Warnings and errors in `C:\ExchangeLab\Logs` start with `WARNING:` and `ERROR:` instead of `WARNUNG:` and `FEHLER:`, and the `State` of the sample documents in `C:\ExchangeLab\sample-documents.json` is `running`, `continuing` or `done`. Searches or scripts that look for the German words need the English ones. Lab-Info on the desktop stays in the lab language ([#19](https://github.com/sredlin/TraineeLab/pull/19)).
+- Code, tests and CI are in English: comments and messages of the scripts and tools, the comments in the lab data files and in Bicep, the Pester test names (`tests/Haertung.Tests.ps1` is now `tests/Hardening.Tests.ps1`) and the CI job *Bicep (Lint, Build, Compare)*. The lab data and the training content stay in German and English ([#19](https://github.com/sredlin/TraineeLab/pull/19)).
+
+### Fixed
+
+- The lab check reports failed runs of the daily maintenance on the Exchange server. Their log line did not start with the error marker, so the check of the logs missed them ([#19](https://github.com/sredlin/TraineeLab/pull/19)).
 
 ## 2026-12-02
 

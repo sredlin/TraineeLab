@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
-    Registriert und startet den einmaligen Update-Lauf (Update-LabServer.ps1) auf einem Domain Controller.
+    Registers and starts the one-time update run (Update-LabServer.ps1) on a domain controller.
 
 .DESCRIPTION
-    Laeuft als Azure Managed Run Command (LocalSystem) am Ende des Deployments (Modul lab-finalize), wenn Exchange,
-    Client und Fileserver fertig sind. Die Neustarts der DCs treffen so keine VM mehr, die gerade beitritt oder
-    sich einrichtet. Der Task startet sich nach jedem Neustart erneut, bis keine Updates mehr ausstehen.
+    Runs as Azure Managed Run Command (LocalSystem) at the end of the deployment (module lab-finalize), when Exchange,
+    client and file server are finished. This way the restarts of the DCs no longer hit a VM that is joining or
+    setting itself up. The task starts again after every restart until no updates are pending.
 
-    Idempotent: Hat der Update-Lauf schon begonnen (update-runs.txt) oder laeuft er, aendert sich nichts.
-    Das Skript enthaelt bewusst nur ASCII-Zeichen (Windows PowerShell 5.1).
+    Idempotent: if the update run has already begun (update-runs.txt) or is running, nothing changes.
+    The script deliberately contains only ASCII characters (Windows PowerShell 5.1).
 #>
 [CmdletBinding()]
 param(
@@ -39,12 +39,12 @@ try {
     Set-Content -Path $scriptPath -Value ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($UpdateScriptB64))) -Encoding ASCII
 
     if (Test-Path -Path (Join-Path $LabRoot 'update-runs.txt')) {
-        Write-LabLog 'Update-Lauf hat bereits begonnen, nichts zu tun.'
+        Write-LabLog 'Update run has already begun, nothing to do.'
         exit 0
     }
     $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     if ($task -and $task.State -eq 'Running') {
-        Write-LabLog "Update-Task $TaskName laeuft bereits."
+        Write-LabLog "Update task $TaskName is already running."
         exit 0
     }
 
@@ -55,10 +55,10 @@ try {
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 4) -StartWhenAvailable
     Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
     Start-ScheduledTask -TaskName $TaskName
-    Write-LabLog "Update-Task $TaskName registriert und gestartet."
+    Write-LabLog "Update task $TaskName registered and started."
     exit 0
 }
 catch {
-    Write-LabLog "FEHLER: $($_.Exception.Message)"
+    Write-LabLog "ERROR: $($_.Exception.Message)"
     exit 1
 }

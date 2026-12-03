@@ -1,34 +1,34 @@
 <#
 .SYNOPSIS
-    Verkleinert den Fileserver nach der Erzeugung der Beispieldokumente auf seine Dauergroesse.
+    Shrinks the file server to its permanent size after the sample documents have been generated.
 
 .DESCRIPTION
-    Laeuft als geplanter Task (SYSTEM, beim Start und alle 15 Minuten), registriert von
-    Initialize-FileServer.ps1 in der Phase Complete. Die VM wird mit mehr vCPUs bereitgestellt,
-    damit die Beispieldokumente schnell entstehen, und danach automatisch verkleinert.
+    Runs as a scheduled task (SYSTEM, at startup and every 15 minutes), registered by
+    Initialize-FileServer.ps1 in phase Complete. The VM is deployed with more vCPUs so that
+    the sample documents are created quickly, and is shrunk automatically afterwards.
 
-    Geaendert wird erst, wenn
-      - die Beispieldokumente fertig sind (C:\ExchangeLab\sample-documents.json, State 'fertig'),
-      - die Einrichtung abgeschlossen ist (Marker fs-complete.done),
-      - der Update-Task fertig ist und kein Neustart aussteht,
-      - die VM seit mindestens MinUptimeMinutes laeuft und kein Run Command auf ihr laeuft
-        (kein Konflikt mit einem laufenden Deployment).
+    The size changes only when
+      - the sample documents are finished (C:\ExchangeLab\sample-documents.json, State 'done'),
+      - the setup is finished (marker fs-complete.done),
+      - the update task is finished and no restart is pending,
+      - the VM has been running for at least MinUptimeMinutes and no Run Command is running on it
+        (no conflict with a running deployment).
 
-    Die Groesse setzt die verwaltete Identitaet der VM (Rolle 'Virtual Machine Contributor' nur auf
-    diese VM) ueber die ARM-API. Azure startet die VM dafuer einmal neu. Eine Groessenaenderung ohne
-    Deallokieren geht nur auf Groessen, die der aktuelle Hardware-Cluster anbietet. Fehlt die Zielgroesse
-    dort (im Abnahmetest 2026-11-26 fuer Standard_B2s_v2 nachgewiesen), nimmt das Skript die 2-vCPU-Groesse
-    derselben Familie (z. B. Standard_D4s_v5 -> Standard_D2s_v5), die der Cluster praktisch immer anbietet.
-    Erst wenn auch die fehlt, bleibt die VM unveraendert und das Log nennt die Befehle fuer die Hand.
+    The managed identity of the VM sets the size (role 'Virtual Machine Contributor' only on
+    this VM) through the ARM API. Azure restarts the VM once for this. Resizing without
+    deallocation works only for sizes the current hardware cluster offers. If the target size is missing
+    there (shown for Standard_B2s_v2 in the acceptance test of 2026-11-26), the script uses the 2-vCPU size
+    of the same family (e.g. Standard_D4s_v5 -> Standard_D2s_v5), which the cluster almost always offers.
+    Only if that is missing too, the VM stays unchanged and the log names the commands to run by hand.
 
-    Nur ASCII (Windows PowerShell 5.1).
+    ASCII only (Windows PowerShell 5.1).
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
     [string] $TargetSize,
 
-    # $true: erst nach fertigen Beispieldokumenten verkleinern.
+    # $true: shrink only after the sample documents are finished.
     [bool] $WaitForSampleDocuments = $true,
 
     [int] $MinUptimeMinutes = 30,
@@ -65,47 +65,47 @@ function Get-ArmToken {
 }
 
 function Get-WaitReason {
-    # Liefert den Grund, warum noch nicht verkleinert wird, oder $null.
+    # Returns the reason why the VM is not shrunk yet, or $null.
     if ($WaitForSampleDocuments) {
-        if (-not (Test-Path -Path $StatusFile)) { return 'Beispieldokumente noch nicht gestartet' }
+        if (-not (Test-Path -Path $StatusFile)) { return 'Sample documents not started yet' }
         $status = Get-Content -Path $StatusFile -Raw | ConvertFrom-Json
-        if ($status.State -ne 'fertig') { return ('Beispieldokumente: {0}, {1} von {2} GB' -f $status.State, $status.WrittenGB, $status.TargetGB) }
+        if ($status.State -ne 'done') { return ('Sample documents: {0}, {1} of {2} GB' -f $status.State, $status.WrittenGB, $status.TargetGB) }
     }
-    if (-not (Test-Path -Path $CompleteMarker)) { return 'Einrichtung (Complete-FileServer) noch nicht abgeschlossen' }
-    if (Get-ScheduledTask -TaskName $UpdateTaskName -ErrorAction SilentlyContinue) { return "Update-Task $UpdateTaskName laeuft noch" }
+    if (-not (Test-Path -Path $CompleteMarker)) { return 'Setup (Complete-FileServer) not finished yet' }
+    if (Get-ScheduledTask -TaskName $UpdateTaskName -ErrorAction SilentlyContinue) { return "Update task $UpdateTaskName still running" }
     foreach ($key in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') {
-        if (Test-Path -Path $key) { return 'Neustart steht aus' }
+        if (Test-Path -Path $key) { return 'Restart pending' }
     }
     $uptime = (Get-Date) - (Get-CimInstance -ClassName Win32_OperatingSystem).LastBootUpTime
-    if ($uptime.TotalMinutes -lt $MinUptimeMinutes) { return ('VM laeuft erst {0:N0} Minuten' -f $uptime.TotalMinutes) }
+    if ($uptime.TotalMinutes -lt $MinUptimeMinutes) { return ('VM running for only {0:N0} minutes' -f $uptime.TotalMinutes) }
     $null
 }
 
 try {
     $compute = Get-ComputeInfo
-    # Ersatzgroesse: 2 vCPU derselben Familie wie die aktuelle Groesse.
+    # Fallback size: 2 vCPUs of the same family as the current size.
     $fallbackSize = $compute.vmSize -replace '^(Standard_[A-Za-z]+)\d+', '${1}2'
     if ($compute.vmSize -eq $TargetSize -or $compute.vmSize -eq $fallbackSize) {
-        Write-Verbose -Message "Groesse $($compute.vmSize) bereits gesetzt."
+        Write-Verbose -Message "Size $($compute.vmSize) already set."
         exit 0
     }
     $reason = Get-WaitReason
     if ($reason) {
-        Write-LabLog "Warte ($($compute.vmSize) -> $TargetSize): $reason."
+        Write-LabLog "Waiting ($($compute.vmSize) -> $TargetSize): $reason."
         exit 0
     }
 
     $vmUri = 'https://management.azure.com/subscriptions/{0}/resourceGroups/{1}/providers/Microsoft.Compute/virtualMachines/{2}' -f $compute.subscriptionId, $compute.resourceGroupName, $compute.name
     $headers = @{ Authorization = "Bearer $(Get-ArmToken)" }
 
-    # Der Neustart der Groessenaenderung wuerde einen laufenden Run Command (z. B. aus einem erneuten Deployment) abbrechen.
+    # The restart of the resize would abort a running Run Command (e.g. from a repeated deployment).
     $runCommands = @((Invoke-RestMethod -Uri "$vmUri/runCommands?`$expand=instanceView&api-version=$ArmApiVersion" -Headers $headers -TimeoutSec 60).value)
     $busy = @($runCommands | Where-Object {
             $_.properties.provisioningState -notin 'Succeeded', 'Failed', 'Canceled' -or
             "$($_.properties.instanceView.executionState)" -in 'Pending', 'Running'
         } | ForEach-Object { $_.name })
     if ($busy) {
-        Write-LabLog "Warte ($($compute.vmSize) -> $TargetSize): Run Command $($busy -join ', ') laeuft."
+        Write-LabLog "Waiting ($($compute.vmSize) -> $TargetSize): Run Command $($busy -join ', ') running."
         exit 0
     }
 
@@ -115,19 +115,19 @@ try {
     }
     elseif ($available -contains $fallbackSize) {
         $newSize = $fallbackSize
-        Write-LabLog "Hinweis: $TargetSize bietet der aktuelle Cluster nicht an, nutze $fallbackSize (gleiche Familie wie $($compute.vmSize))."
+        Write-LabLog "Note: the current cluster does not offer $TargetSize, using $fallbackSize (same family as $($compute.vmSize))."
     }
     else {
-        Write-LabLog ('WARNUNG: Weder {0} noch {4} sind im aktuellen Cluster verfuegbar, die VM bleibt {1}. Von Hand: az vm deallocate, az vm resize --size {0}, az vm start (-g {2} -n {3}).' -f $TargetSize, $compute.vmSize, $compute.resourceGroupName, $compute.name, $fallbackSize)
+        Write-LabLog ('WARNING: Neither {0} nor {4} is available in the current cluster, the VM stays {1}. By hand: az vm deallocate, az vm resize --size {0}, az vm start (-g {2} -n {3}).' -f $TargetSize, $compute.vmSize, $compute.resourceGroupName, $compute.name, $fallbackSize)
         exit 0
     }
 
     $body = @{ properties = @{ hardwareProfile = @{ vmSize = $newSize } } } | ConvertTo-Json -Depth 5
-    Write-LabLog "Aendere die Groesse von $($compute.vmSize) auf $newSize. Azure startet die VM dafuer neu."
+    Write-LabLog "Changing the size from $($compute.vmSize) to $newSize. Azure restarts the VM for this."
     Invoke-RestMethod -Method Patch -Uri "${vmUri}?api-version=$ArmApiVersion" -Headers $headers -Body $body -ContentType 'application/json' -TimeoutSec 120 | Out-Null
     exit 0
 }
 catch {
-    Write-LabLog "FEHLER: $($_.Exception.Message)"
+    Write-LabLog "ERROR: $($_.Exception.Message)"
     exit 0
 }

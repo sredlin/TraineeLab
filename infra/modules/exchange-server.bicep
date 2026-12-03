@@ -1,58 +1,58 @@
-// Exchange-Server (Grundsystem): Windows Server 2025, Premium Storage fuer OS (Binaries, Transport-DB)
-// und Daten (Datenbanken, Logs) wie fuer Exchange in Azure vorgeschrieben, System-Managed-Identity
-// fuer Let's Encrypt, Vorbereitung per Run Command (laeuft parallel zum Aufbau des DC).
+// Exchange server (base system): Windows Server 2025, Premium Storage for OS (binaries, transport DB)
+// and data (databases, logs) as required for Exchange in Azure, system-assigned managed identity
+// for Let's Encrypt, preparation by Run Command (runs in parallel to the DC build).
 
-@description('Azure-Region.')
+@description('Azure region.')
 param location string
 
-@description('Tags fuer alle Ressourcen.')
+@description('Tags for all resources.')
 param tags object
 
-@description('Name der VM-Ressource.')
+@description('Name of the VM resource.')
 param vmName string
 
-@description('Windows-Computername (max. 15 Zeichen).')
+@description('Windows computer name (max. 15 characters).')
 @maxLength(15)
 param computerName string
 
-@description('VM-Groesse.')
+@description('VM size.')
 param vmSize string
 
-@description('Subnet-ID.')
+@description('Subnet ID.')
 param subnetId string
 
-@description('Statische private IP des Exchange-Servers.')
+@description('Static private IP of the Exchange server.')
 param privateIp string
 
-@description('ID der Public IP.')
+@description('ID of the public IP.')
 param publicIpId string
 
-@description('Lokaler Administrator.')
+@description('Local administrator.')
 param adminUsername string
 
-@description('Passwort des lokalen Administrators.')
+@description('Password of the local administrator.')
 @secure()
 param adminPassword string
 
-@description('Oeffentliche Domain des Azubis, z. B. abc.lab.example.com (zugleich Name der DNS-Zone).')
+@description('Public domain of the trainee, e.g. abc.lab.example.com (also the name of the DNS zone).')
 param publicDomainName string
 
-@description('Download-URL des Exchange-Server-SE-ISO.')
+@description('Download URL of the Exchange Server SE ISO.')
 param exchangeIsoUri string
 
-@description('SHA256 des Exchange-ISO, leer = keine Pruefung.')
+@description('SHA256 of the Exchange ISO, empty = no check.')
 param exchangeIsoSha256 string
 
-@description('Let\'s-Encrypt-Zertifikat ueber die Managed Identity anfordern.')
+@description('Request a Let\'s Encrypt certificate through the managed identity.')
 param enableLetsEncrypt bool
 
-@description('Let\'s-Encrypt-Staging (Test-CA) statt Produktion verwenden.')
+@description('Use Let\'s Encrypt staging (test CA) instead of production.')
 param letsEncryptStaging bool
 
-@description('Sprache der Lab-Daten (de, en): Gebietsschema der VM.')
+@description('Language of the lab data (de, en): locale of the VM.')
 param labLanguage string
 
-// Integrierte Rolle "DNS Zone Contributor"
+// Built-in role "DNS Zone Contributor"
 var dnsZoneContributorRoleId = 'befefa01-2a29-4197-83a8-272ff33ce314'
 
 resource zone 'Microsoft.Network/dnsZones@2018-05-01' existing = {
@@ -94,8 +94,8 @@ resource vm 'Microsoft.Compute/virtualMachines@2025-04-01' = {
     hardwareProfile: {
       vmSize: vmSize
     }
-    // LabUsers.psd1 der Lab-Sprache fuer Install-ExchangeServer (per IMDS lesbar). Als Run-Command-Parameter
-    // wuerde die Kommandozeile zu lang (Windows-Grenze 32.767 Zeichen).
+    // LabUsers.psd1 of the lab language for Install-ExchangeServer (readable by IMDS). As a Run Command parameter
+    // the command line would be too long (Windows limit 32,767 characters).
     userData: base64(labLanguage == 'en' ? loadTextContent('../../scripts/data/en/LabUsers.psd1') : loadTextContent('../../scripts/data/de/LabUsers.psd1'))
     securityProfile: {
       securityType: 'TrustedLaunch'
@@ -111,7 +111,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2025-04-01' = {
       windowsConfiguration: {
         provisionVMAgent: true
         timeZone: 'W. Europe Standard Time'
-        // Updates waehrend des Aufbaus wuerden die Exchange-Installation stoeren.
+        // Updates during the build would disturb the Exchange installation.
         enableAutomaticUpdates: false
         patchSettings: {
           patchMode: 'Manual'
@@ -188,7 +188,7 @@ resource initializeExchangeServer 'Microsoft.Compute/virtualMachines/runCommands
     source: {
       script: loadTextContent('../../scripts/Initialize-ExchangeServer.ps1')
     }
-    // Ein leerer Wert wuerde als Parameter ohne Argument uebergeben, daher IsoSha256 nur bei Bedarf.
+    // An empty value would be passed as a parameter without an argument, so IsoSha256 only when needed.
     parameters: concat([
       {
         name: 'PublicDomainName'

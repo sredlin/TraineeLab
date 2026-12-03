@@ -1,4 +1,4 @@
-﻿# Protokolle, Briefe, Rundschreiben, Notizen, UK-Variante (siehe README.md)
+﻿# Minutes, letters, circulars, notes, UK variant (see README.md)
 @{
     MinutesTopic   = @(
         @{ Title = 'Workload'; Text = 'We''re {Prozent} % over plan in {Monat}, {KollegeVorname} has {Stunden} hours outstanding. No more capacity.

@@ -1,57 +1,57 @@
-// Exchange-Server (Installation): Warten auf den DC, Domaenenbeitritt, Exchange-Setup und Konfiguration.
-// Eigenes Modul, damit es erst nach DC-Aufbau und DNS-Umstellung des VNets startet.
+// Exchange server (installation): wait for the DC, domain join, Exchange setup and configuration.
+// Own module, so that it starts only after the DC build and the DNS switch of the VNet.
 
-@description('Azure-Region.')
+@description('Azure region.')
 param location string
 
-@description('Tags fuer alle Ressourcen.')
+@description('Tags for all resources.')
 param tags object
 
-@description('Name der bestehenden Exchange-VM.')
+@description('Name of the existing Exchange VM.')
 param vmName string
 
-@description('Domain-Administrator (ohne Domain-Praefix).')
+@description('Domain administrator (without domain prefix).')
 param adminUsername string
 
-@description('Passwort des Domain-Administrators.')
+@description('Password of the domain administrator.')
 @secure()
 param adminPassword string
 
-@description('Passwort der Lab-Benutzer.')
+@description('Password of the lab users.')
 @secure()
 param labUserPassword string
 
-@description('FQDN der AD-Domain.')
+@description('FQDN of the AD domain.')
 param domainName string
 
-@description('NetBIOS-Name der AD-Domain.')
+@description('NetBIOS name of the AD domain.')
 param netbiosName string
 
-@description('Oeffentliche Domain des Azubis.')
+@description('Public domain of the trainee.')
 param publicDomainName string
 
-@description('Name der Firmen-OU, z. B. LEARN-abc.')
+@description('Name of the company OU, e.g. LEARN-abc.')
 param companyOu string
 
-@description('Computername des Domain Controllers.')
+@description('Computer name of the domain controller.')
 param dcComputerName string
 
-@description('Computername des optionalen zweiten DC. Leer = kein zweiter DC.')
+@description('Computer name of the optional second DC. Empty = no second DC.')
 param secondDcComputerName string = ''
 
-@description('Computername des optionalen Windows-11-Clients, wird in die Client-OU verschoben. Leer = kein Client.')
+@description('Computer name of the optional Windows 11 client, moved into the client OU. Empty = no client.')
 param clientComputerName string = ''
 
-@description('Computername des optionalen Fileservers, nur fuer Lab-Info.txt. Leer = kein Fileserver.')
+@description('Computer name of the optional file server, only for Lab-Info.txt. Empty = no file server.')
 param fileServerComputerName string = ''
 
-@description('Sprache der Lab-Daten (de, en): Benutzer und Empfaenger, Postfachsprache, Lab-Info.txt.')
+@description('Language of the lab data (de, en): users and recipients, mailbox language, Lab-Info.txt.')
 param labLanguage string
 
-@description('Private IP des Domain Controllers.')
+@description('Private IP of the domain controller.')
 param dcIp string
 
-@description('Private IP des Exchange-Servers.')
+@description('Private IP of the Exchange server.')
 param exchangeIp string
 
 resource vm 'Microsoft.Compute/virtualMachines@2025-04-01' existing = {
@@ -117,7 +117,7 @@ resource joinDomain 'Microsoft.Compute/virtualMachines/extensions@2025-04-01' = 
     autoUpgradeMinorVersion: true
     settings: {
       Name: domainName
-      // UPN-Format: NETBIOS\Benutzer scheitert von Rechnern ausserhalb der Domain (Testdeployment).
+      // UPN format: NETBIOS\user fails from computers outside the domain (test deployment).
       User: '${adminUsername}@${domainName}'
       Restart: 'true'
       Options: 3
@@ -131,8 +131,8 @@ resource joinDomain 'Microsoft.Compute/virtualMachines/extensions@2025-04-01' = 
   ]
 }
 
-// Die Extension startet die VM erst nach ihrer Erfolgsmeldung neu. Dieser Run Command darf vom Neustart
-// abgebrochen werden (kein Deployment-Fehler), damit der naechste Run Command sicher erst danach startet.
+// The extension restarts the VM only after its success message. This Run Command may be aborted by the restart
+// (no deployment error), so that the next Run Command surely starts only afterwards.
 resource waitJoinReboot 'Microsoft.Compute/virtualMachines/runCommands@2025-04-01' = {
   parent: vm
   name: 'Wait-DomainJoinReboot'
@@ -160,7 +160,7 @@ resource installExchangeServer 'Microsoft.Compute/virtualMachines/runCommands@20
     source: {
       script: loadTextContent('../../scripts/Install-ExchangeServer.ps1')
     }
-    // Leere Werte wuerden als Parameter ohne Argument uebergeben, daher optionale Werte nur bei Bedarf.
+    // Empty values would be passed as parameters without an argument, so optional values only when needed.
     parameters: concat([
       {
         name: 'DomainName'
@@ -230,7 +230,7 @@ resource installExchangeServer 'Microsoft.Compute/virtualMachines/runCommands@20
       }
     ]
     asyncExecution: false
-    // Beitritt bis 30 min, Taskstart bis etwa 15 min, Installationsphase bis 140 min (TimeoutMinutes).
+    // Join up to 30 min, task start up to about 15 min, installation phase up to 140 min (TimeoutMinutes).
     timeoutInSeconds: 12600
     treatFailureAsDeploymentFailure: true
   }

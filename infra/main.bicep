@@ -4,7 +4,7 @@ metadata description = 'Trainee lab of a fictional company in Azure: domain cont
 targetScope = 'resourceGroup'
 
 // ---------------------------------------------------------------------------------------------
-// Parameter
+// Parameters
 // ---------------------------------------------------------------------------------------------
 
 @description('Initials of the trainee (3 letters a-z, e.g. abc). Used for names such as vm-abc-dc01 and ABC-DC01, the AD domain abc.internal and the subdomain abc.lab.example.com when parentDnsZoneName is lab.example.com.')
@@ -161,8 +161,8 @@ param deployFileServer bool = true
 ])
 param fileServerVmSize string = 'Standard_D4s_v5'
 
-// B2s_v2 statt B2ms: Die VM verkleinert sich im laufenden Betrieb, also nur auf Groessen ihres Hardware-Clusters.
-// Die Dsv5-Cluster fuehren Bsv2, aber nicht die alte B-Serie (Testdeployment: B2ms nicht verfuegbar).
+// B2s_v2 instead of B2ms: the VM shrinks itself while running, so only to sizes of its hardware cluster.
+// The Dsv5 clusters carry Bsv2, but not the old B-series (test deployment: B2ms not available).
 @description('Permanent size of the file server: after the sample documents and updates, the VM resizes itself to it. Empty = keeps fileServerVmSize. Needs Owner on the resource group (or Contributor plus User Access Administrator); without it, leave this empty.')
 @allowed([
   ''
@@ -188,31 +188,31 @@ param exchangeVmSize string = 'Standard_E4s_v5'
 param tags object = {}
 
 // ---------------------------------------------------------------------------------------------
-// Variablen
+// Variables
 // ---------------------------------------------------------------------------------------------
 
-// Eingaben pruefen, die das Portal nicht pruefen kann (Bicep kennt kein Muster fuer Parameter). Die
-// geprueften Werte ersetzen die Parameter ueberall; fail() bricht damit schon die Vorabpruefung des
-// Deployments ab, bevor eine Ressource entsteht.
+// Check inputs that the portal cannot check (Bicep has no pattern for parameters). The
+// checked values replace the parameters everywhere; fail() thus already stops the preflight validation of
+// the deployment before any resource is created.
 var letters = 'abcdefghijklmnopqrstuvwxyz'
 var digits = '0123456789'
-// Geprueft wird der kleingeschriebene Wert, aus dem auch traineeUpper entsteht (sonst kaemen Zeichen wie das
-// Kelvin-Zeichen, das klein zu k wird, gross in Rechner- und NetBIOS-Namen).
+// The check uses the lower-case value that traineeUpper is also built from (otherwise characters like the
+// Kelvin sign, which becomes k in lower case, would reach computer and NetBIOS names in upper case).
 var traineeInput = toLower(trainee)
 var traineeIsLetters = empty(filter(range(0, length(traineeInput)), i => !contains(letters, substring(traineeInput, i, 1))))
 var traineeLower = traineeIsLetters ? traineeInput : fail('trainee: use three letters a-z, e.g. abc. Digits, umlauts and other characters break computer, domain and DNS names')
-// Offen ist jede Quelle ohne Einschraenkung: Dienstkennungen fuer alles und jedes Praefix mit Laenge 0.
+// Open is every source without restriction: service tags for everything and every prefix with length 0.
 var rdpSourceInput = trim(allowedRdpSourcePrefix)
 var openSources = ['*', 'any', 'internet']
 var rdpSourceIsOpen = contains(openSources, toLower(rdpSourceInput)) || contains(['0', '00'], last(split(rdpSourceInput, '/')))
 var rdpSourcePrefix = rdpSourceIsOpen ? fail('allowedRdpSourcePrefix: "${rdpSourceInput}" opens RDP to the whole internet. Use your own public IP, e.g. 203.0.113.10/32') : rdpSourceInput
 var shutdownIsDigits = empty(filter(range(0, length(autoShutdownTime)), i => !contains(digits, substring(autoShutdownTime, i, 1))))
-// Ternaer statt &&: int() darf nur bei Ziffern laufen.
+// Ternary instead of &&: int() may only run on digits.
 var shutdownIsTime = shutdownIsDigits ? int(substring(autoShutdownTime, 0, 2)) < 24 && int(substring(autoShutdownTime, 2, 2)) < 60 : false
 var shutdownTime = shutdownIsTime ? autoShutdownTime : fail('autoShutdownTime: "${autoShutdownTime}" is not a time in HHmm format, e.g. 1900 for 7 pm')
 
 var traineeUpper = toUpper(traineeLower)
-// .internal ist von der ICANN fuer private Netze reserviert (2024) und wird nie oeffentlich vergeben.
+// .internal is reserved by ICANN for private networks (2024) and is never delegated publicly.
 var adDomainName = '${traineeLower}.internal'
 var publicDomainName = '${traineeLower}.${parentDnsZoneName}'
 var companyOu = 'LEARN-${traineeLower}'
@@ -243,8 +243,8 @@ var names = {
   fsComputer: '${traineeUpper}-FS01'
 }
 
-// Einzige Quelle der Subnet-Definition: wird bei Erstanlage und DNS-Umstellung identisch verwendet.
-// defaultOutboundAccess explizit true: der DC hat keine Public IP, braucht aber Aktivierung und Updates.
+// Single source of the subnet definition: used identically for the first creation and the DNS switch.
+// defaultOutboundAccess explicitly true: the DC has no public IP, but needs activation and updates.
 var subnets = [
   {
     name: names.subnet
@@ -267,7 +267,7 @@ var allTags = union(tags, {
 })
 
 // ---------------------------------------------------------------------------------------------
-// Module
+// Modules
 // ---------------------------------------------------------------------------------------------
 
 module network 'modules/network.bicep' = {
@@ -351,14 +351,14 @@ module exchangeServer 'modules/exchange-server.bicep' = {
     letsEncryptStaging: letsEncryptStaging
     labLanguage: labLanguage
   }
-  // Zertifikat braucht Zone (Rollenzuweisung) und funktionierende Delegation.
+  // The certificate needs the zone (role assignment) and a working delegation.
   dependsOn: [
     dnsZone
     dnsDelegation
   ]
 }
 
-// Laeuft parallel zum ersten DC und wartet selbst (Run Command Wait-DomainController), bis dieser fertig ist.
+// Runs in parallel to the first DC and waits itself (Run Command Wait-DomainController) until that one is done.
 module secondDomainController 'modules/domain-controller.bicep' = if (deploySecondDc) {
   name: 'domain-controller-2'
   params: {
@@ -381,8 +381,8 @@ module secondDomainController 'modules/domain-controller.bicep' = if (deploySeco
   }
 }
 
-// Schranke: DC02 ist vollstaendig bereit (SYSVOL, DNS, Replikation), bevor er DNS-Server des VNets wird
-// und die Exchange-Installation beginnt.
+// Barrier: DC02 is completely ready (SYSVOL, DNS, replication) before it becomes DNS server of the VNet
+// and the Exchange installation starts.
 module dcReady 'modules/dc-ready.bicep' = if (deploySecondDc) {
   name: 'dc-ready'
   params: {
@@ -447,13 +447,13 @@ module exchangeInstall 'modules/exchange-install.bicep' = {
     exchangeIp: exchangePrivateIp
     labLanguage: labLanguage
   }
-  // Exchange-Setup erst, wenn alle DCs stehen, damit es keinen halb replizierten DC erwischt.
+  // Exchange setup only when all DCs are up, so that it does not hit a half-replicated DC.
   dependsOn: [
     vnetDns
   ]
 }
 
-// Vorbereitung (Sprachpaket, Office) parallel zum DC-Aufbau, Beitritt erst nach der DNS-Umstellung.
+// Preparation (language pack, Office) in parallel to the DC build, join only after the DNS switch.
 module client 'modules/client.bicep' = if (deployClient) {
   name: 'client'
   params: {
@@ -500,8 +500,8 @@ module clientJoin 'modules/client-join.bicep' = if (deployClient) {
   ]
 }
 
-// Vorbereitung (Disk, Ordnergeruest) und Beispieldokumente parallel zum DC-Aufbau und zur Exchange-Installation,
-// Beitritt erst danach und nach der DNS-Umstellung.
+// Preparation (disk, folder skeleton) and sample documents in parallel to the DC build and the Exchange installation,
+// join only afterwards and after the DNS switch.
 module fileServer 'modules/file-server.bicep' = if (deployFileServer) {
   name: 'file-server'
   params: {
@@ -520,7 +520,7 @@ module fileServer 'modules/file-server.bicep' = if (deployFileServer) {
   }
 }
 
-// Gruppen und Basisordner brauchen die Lab-Benutzer, die Phase Complete wartet selbst auf die Exchange-Installation.
+// Groups and home folders need the lab users, the phase Complete itself waits for the Exchange installation.
 module fileServerJoin 'modules/file-server-join.bicep' = if (deployFileServer) {
   name: 'file-server-join'
   params: {
@@ -546,7 +546,7 @@ module fileServerJoin 'modules/file-server-join.bicep' = if (deployFileServer) {
   ]
 }
 
-// Update-Lauf der DCs erst ganz am Ende: Ihre Neustarts treffen keine VM mehr, die beitritt oder sich einrichtet.
+// Update run of the DCs only at the very end: their restarts no longer hit a VM that is joining or being set up.
 module labFinalize 'modules/lab-finalize.bicep' = {
   name: 'lab-finalize'
   params: {
@@ -567,9 +567,9 @@ module labFinalize 'modules/lab-finalize.bicep' = {
   ]
 }
 
-// Auto-Shutdown erst als letzter Schritt nach lab-finalize: Ein spaet gestartetes Deployment wird nicht mitten in
-// der Einrichtung abgeschaltet, die erste Abschaltung ist dann am Folgetag. Nacharbeiten im Gast (Update-Laeufe,
-// Beispieldokumente) setzen nach einer Abschaltung beim naechsten Start fort.
+// Auto-shutdown only as the last step after lab-finalize: a deployment started late is not shut down in the middle of
+// the setup, the first shutdown is then on the next day. Follow-up work in the guest (update runs,
+// sample documents) continues at the next start after a shutdown.
 module exchangeShutdown 'modules/auto-shutdown.bicep' = {
   name: 'auto-shutdown-${names.exchangeVm}'
   params: {
@@ -584,7 +584,7 @@ module exchangeShutdown 'modules/auto-shutdown.bicep' = {
   ]
 }
 
-// DC02 darf deallokiert werden: Beim Start holt er sich SYSVOL vom durchlaufenden ersten DC.
+// DC02 may be deallocated: at start it gets SYSVOL from the first DC, which keeps running.
 module secondDcShutdown 'modules/auto-shutdown.bicep' = if (deploySecondDc) {
   name: 'auto-shutdown-${names.dc2Vm}'
   params: {
@@ -628,7 +628,7 @@ module fileServerShutdown 'modules/auto-shutdown.bicep' = if (deployFileServer) 
 }
 
 // ---------------------------------------------------------------------------------------------
-// Ausgaben
+// Outputs
 // ---------------------------------------------------------------------------------------------
 
 output owaUrl string = 'https://mail.${publicDomainName}/owa'

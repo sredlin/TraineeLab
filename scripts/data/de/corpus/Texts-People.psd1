@@ -1,5 +1,5 @@
-﻿# Personal: Vertrag, Zeugnisse, Bewerbungen, Gespräche, Onboarding (siehe README.md)
-# Cover*: Eintrag 1 bis 4 = Quereinsteigerin, Berufsanfänger, erfahrener Grafiker, Werkstudentin.
+﻿# Personnel: contract, references, applications, reviews, onboarding (see README.md)
+# Cover*: entry 1 to 4 = career changer, career starter, experienced graphic designer, working student.
 @{
     ContractParagraph = @(
         @{ Title = '§ 1 Beginn und Probezeit'; Text = 'Das Arbeitsverhältnis zwischen der {Firma} und {Mitarbeiter} beginnt am {Eintritt} und ist unbefristet.

@@ -18,7 +18,7 @@ Typical causes:
 | Message / symptom | Cause | Solution |
 | --- | --- | --- |
 | `InvalidTemplate` with `trainee:`, `allowedRdpSourcePrefix:` or `autoShutdownTime:`, shown at *Review + create* in the portal or by the CLI; nothing appears under *Deployments* | the template rejected the input: initials other than three letters a-z, an RDP source open to the whole internet, or a time not in `HHmm` format | Correct the named parameter and deploy again |
-| `Install-DomainController`: `Server ist bereits Domain Controller von <k>.intern` | the lab was deployed before 2026-12-03 with the old AD domain and cannot be converted | Delete the resources of the resource group, then deploy again |
+| `Install-DomainController`: `Server is already a domain controller of <k>.intern` | the lab was deployed before 2026-12-03 with the old AD domain and cannot be converted | Delete the resources of the resource group, then deploy again |
 | `QuotaExceeded` | not enough vCPUs in the region | Have the quota increased or switch off `deployClient`/`deploySecondDc`. If the DSv5 family is affected: `fileServerVmSize = Standard_B2s_v2` |
 | `AuthorizationFailed` on the role assignment | no Owner on the resource group | Get permissions from the trainer, or set `enableLetsEncrypt = false` and leave `fileServerFinalVmSize` empty |
 | `New-SampleDocuments` reports an error | data disk missing or text corpus from userData not readable | Read `New-SampleDocuments.log` on the file server. A pure timing issue is not an error: after 60 minutes the Run Command ends successfully and the task continues |
@@ -119,7 +119,7 @@ Restart-Computer
 ## Remote Desktop Manager shows no lab connections
 
 1. Is RDM installed? `C:\ExchangeLab\Logs\Initialize-LabClient-Prepare.log` lists the steps .NET Desktop Runtime, Remote Desktop Manager, PowerShell 7 and module. On failure there is also `C:\ExchangeLab\rdm-failed.txt` with the cause.
-2. Was the data source created? `Initialize-LabClient-Complete.log` reports `RDM-Datenquelle ... angelegt` (RDM data source created) with all servers plus OWA and ECP. If only a web entry is missing, the line `WARNUNG: RDM-Web-Eintrag nicht angelegt` (web entry not created) gives the cause.
+2. Was the data source created? `Initialize-LabClient-Complete.log` reports `RDM data source ... created` with all servers plus OWA and ECP. If only a web entry is missing, the line `WARNING: RDM web entry not created` gives the cause.
 3. If the "Lab-Server" workspace is missing for one user only: check `%LOCALAPPDATA%\TraineeLab\Register-LabWorkspace.log` and repeat the registration by hand as that user (close RDM first):
 
    ```powershell
@@ -148,10 +148,10 @@ Get-Content C:\ExchangeLab\Logs\New-SampleDocuments.log -Tail 20
 Get-ScheduledTask -TaskName TraineeLab-SampleDocuments | Get-ScheduledTaskInfo
 ```
 
-- **`State` = `wird im Hintergrund fortgesetzt` (continuing in the background), log not moving:** The VM was shut down at the shutdown time. The task starts by itself at the next start; to run it immediately use `Start-ScheduledTask -TaskName TraineeLab-SampleDocuments`. The generator skips existing files and cleans up half-finished ones.
-- **`WARNUNG` (warning) lines in the log:** Individual files or units failed. This does not affect the remaining data. If there are many identical warnings, pass the log to the trainer.
+- **`State` = `continuing`, log not moving:** The VM was shut down at the shutdown time. The task starts by itself at the next start; to run it immediately use `Start-ScheduledTask -TaskName TraineeLab-SampleDocuments`. The generator skips existing files and cleans up half-finished ones.
+- **`WARNING` lines in the log:** Individual files or units failed. This does not affect the remaining data. If there are many identical warnings, pass the log to the trainer.
 - **No status file:** The Run Command `New-SampleDocuments` did not run (`fileServerDataPercent = 0` or an error in the deployment).
-- **`Volume fast voll` (volume almost full) in the log:** The generator stops when less than 8 % of the data disk is free. The target (90 %) is then practically reached; cluster slack and the file system take up the rest.
+- **`Volume almost full` in the log:** The generator stops when less than 8 % of the data disk is free. The target (90 %) is then practically reached; cluster slack and the file system take up the rest.
 
 ## File server stays large
 

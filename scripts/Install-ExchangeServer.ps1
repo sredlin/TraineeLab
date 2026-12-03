@@ -1,37 +1,37 @@
 <#
 .SYNOPSIS
-    Installiert und konfiguriert Exchange Server SE auf der Lab-VM.
+    Installs and configures Exchange Server SE on the lab VM.
 
 .DESCRIPTION
-    Phase 'Orchestrate' (Standard, Azure Managed Run Command als LocalSystem):
-      - wartet, bis der Domaenenbeitritt inkl. Neustart abgeschlossen ist
-      - legt Secrets DPAPI-geschuetzt ab und startet Phase 'Install' als Scheduled Task
-        unter dem Domain-Admin mit hoechsten Rechten (volles Admin-Token fuer Exchange-Setup)
-      - wartet auf das Ergebnis, raeumt Task und Secrets auf, startet den Server verzoegert neu
+    Phase 'Orchestrate' (default, Azure Managed Run Command as LocalSystem):
+      - waits until the domain join including its restart is finished
+      - stores secrets protected with DPAPI and starts phase 'Install' as a scheduled task
+        under the domain admin with highest privileges (full admin token for Exchange setup)
+      - waits for the result, cleans up task and secrets, restarts the server with a delay
 
-    Phase 'Install' (Scheduled Task als <NETBIOS>\<AdminUser>):
-      - OU-Struktur und Lab-Benutzer aus LabUsers.psd1, UPN-Suffix der oeffentlichen Domain,
-        Kennwortablauf fuer Lab-Konten aus, AD-Papierkorb an
-      - Pruefung DC-Build (Windows Server 2025 braucht fuer PrepareSchema mind. 26100.7171)
-      - Exchange-Setup: PrepareSchema, PrepareAD, Mailbox-Rolle (DB und Logs auf F:)
-      - Nachkonfiguration: Accepted Domain, Adressrichtlinie, Postfaecher, Zertifikat (IIS/SMTP),
-        interne/externe URLs, Autodiscover-SCP
-      - Beispielempfaenger aus LabUsers.psd1: Verteiler, freigegebene Postfaecher (FullAccess/SendAs),
-        Raumpostfaecher, externe Kontakte; Vorgesetzte der Lab-Benutzer
-      - GPO 'LAB - Outlook klassisch' (neues Outlook kann kein Exchange on Premises)
-      - verschiebt den optionalen Windows-11-Client in die Client-OU
-      - registriert den einmaligen Update-Task auf dem Exchange-Server sowie den taeglichen
-        Wartungs-Task (Invoke-LabMaintenance.ps1); die DCs starten ihren Update-Lauf erst am Ende
-        des Deployments (Modul lab-finalize, Start-LabUpdate.ps1)
-      - alle AD-Aufrufe laufen gegen den ersten DC, damit neu angelegte Objekte sofort lesbar sind
-      - legt Lab-Info.txt und Verknuepfungen (OWA, ECP, Logs) auf dem oeffentlichen Desktop ab
+    Phase 'Install' (scheduled task as <NETBIOS>\<AdminUser>):
+      - OU structure and lab users from LabUsers.psd1, UPN suffix of the public domain,
+        password expiry off for lab accounts, AD Recycle Bin on
+      - check of the DC build (Windows Server 2025 needs at least 26100.7171 for PrepareSchema)
+      - Exchange setup: PrepareSchema, PrepareAD, Mailbox role (DB and logs on F:)
+      - post-configuration: accepted domain, address policy, mailboxes, certificate (IIS/SMTP),
+        internal/external URLs, Autodiscover SCP
+      - sample recipients from LabUsers.psd1: distribution groups, shared mailboxes (FullAccess/SendAs),
+        room mailboxes, external contacts; managers of the lab users
+      - GPO 'LAB - Outlook klassisch' (the new Outlook cannot do Exchange on-premises)
+      - moves the optional Windows 11 client into the client OU
+      - registers the one-time update task on the Exchange server and the daily
+        maintenance task (Invoke-LabMaintenance.ps1); the DCs start their update run only at the end
+        of the deployment (module lab-finalize, Start-LabUpdate.ps1)
+      - all AD calls go to the first DC, so that newly created objects are readable at once
+      - stores Lab-Info.txt and shortcuts (OWA, ECP, logs) on the public desktop
 
-    Das Skript ist idempotent und enthaelt bewusst nur ASCII-Zeichen (Windows PowerShell 5.1).
+    The script is idempotent and deliberately contains only ASCII characters (Windows PowerShell 5.1).
 #>
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'AdminPasswordB64', Justification = 'Run Command uebergibt Parameter nur als String; Wert ist Base64 und kommt aus protectedParameters.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'LabUserPasswordB64', Justification = 'Run Command uebergibt Parameter nur als String; Wert ist Base64 und kommt aus protectedParameters.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'Passwoerter kommen als protectedParameters bzw. DPAPI-geschuetzt und werden nur lokal verwendet.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingUsernameAndPasswordParams', '', Justification = 'Run Command kann keine PSCredential uebergeben.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'AdminPasswordB64', Justification = 'Run Command passes parameters only as strings; the value is Base64 and comes from protectedParameters.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'LabUserPasswordB64', Justification = 'Run Command passes parameters only as strings; the value is Base64 and comes from protectedParameters.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'The passwords come as protectedParameters or protected with DPAPI and are used only locally.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingUsernameAndPasswordParams', '', Justification = 'Run Command cannot pass a PSCredential.')]
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
@@ -54,20 +54,20 @@ param(
 
     [string] $OrganizationName = 'ExchOrg',
 
-    # Optionaler zweiter DC: Wartezeit auf seine Erstreplikation und Lab-Info.txt.
+    # Optional second DC: waiting time for its initial replication and Lab-Info.txt.
     [string] $SecondDcComputerName = '',
 
-    # Optionaler Windows-11-Client, wird in die Client-OU aus LabUsers.psd1 verschoben.
+    # Optional Windows 11 client, moved into the client OU from LabUsers.psd1.
     [string] $ClientComputerName = '',
 
-    # Optionaler Fileserver, nur fuer Lab-Info.txt.
+    # Optional file server, only for Lab-Info.txt.
     [string] $FileServerComputerName = '',
 
-    # Sprache der Lab-Daten: Postfachsprache, GPO-Name und Lab-Info.txt.
+    # Language of the lab data: mailbox language, GPO name and Lab-Info.txt.
     [ValidateSet('de', 'en')]
     [string] $LabLanguage = 'de',
 
-    # Nur Phase 'Orchestrate'. LabUsers.psd1 kommt aus der userData der VM (siehe Get-LabUsersText).
+    # Phase 'Orchestrate' only. LabUsers.psd1 comes from the userData of the VM (see Get-LabUsersText).
     [string] $AdminPasswordB64,
     [string] $LabUserPasswordB64,
     [string] $UpdateScriptB64,
@@ -101,7 +101,7 @@ $MaintenanceTaskName = 'ExchangeLab-Maintenance'
 $PfxPassword = 'poshacme'
 $SelfText = $MyInvocation.MyCommand.ScriptBlock.ToString()
 
-# Sprachabhaengige Einstellungen der Postfaecher und der GPO. Zeitzone in beiden Sprachen wie die VMs.
+# Language-dependent settings of the mailboxes and the GPO. Time zone in both languages as on the VMs.
 $LanguageSetting = @{
     de = @{
         Culture = 'de-DE'; DateFormat = 'dd.MM.yyyy'; TimeFormat = 'HH:mm'; OutlookPolicy = 'LAB - Outlook klassisch'
@@ -130,25 +130,25 @@ function ConvertFrom-Base64String {
 }
 
 function Invoke-NativeCommand {
-    # Externes Programm mit Ausgabe und Exit-Code. Windows PowerShell 5.1 wirft bei "2>&1" unter ErrorActionPreference
-    # Stop schon die erste stderr-Zeile als Fehler, bevor der Exit-Code pruefbar ist (Testdeployment 2026-11-26).
+    # External program with output and exit code. Windows PowerShell 5.1 with "2>&1" under ErrorActionPreference
+    # Stop throws the first stderr line as an error before the exit code can be checked (test deployment 2026-11-26).
     param(
         [Parameter(Mandatory)][string] $FilePath,
         [string[]] $ArgumentList = @(),
         [int[]] $SuccessExitCodes = @(0),
         [switch] $NoThrow
     )
-    $null = Get-Command -Name $FilePath -CommandType Application -ErrorAction Stop  # sonst bliebe ein alter Exit-Code stehen
+    $null = Get-Command -Name $FilePath -CommandType Application -ErrorAction Stop  # otherwise an old exit code would remain
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try { $raw = @(& $FilePath @ArgumentList 2>&1) }
     finally { $ErrorActionPreference = $previousPreference }
     $exitCode = $LASTEXITCODE
     $output = @($raw | ForEach-Object { "$_" })
-    # stdout allein (z. B. Zusammenfassungen): Die Reihenfolge gegenueber stderr ist bei 2>&1 nicht garantiert.
+    # stdout only (e.g. summaries): the order relative to stderr is not guaranteed with 2>&1.
     $stdOut = @($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
     if ($SuccessExitCodes -notcontains $exitCode -and -not $NoThrow) {
-        throw ('{0} endete mit Exit-Code {1}: {2}' -f (Split-Path -Path $FilePath -Leaf), $exitCode, (($output | Select-Object -Last 5) -join ' '))
+        throw ('{0} exited with exit code {1}: {2}' -f (Split-Path -Path $FilePath -Leaf), $exitCode, (($output | Select-Object -Last 5) -join ' '))
     }
     [pscustomobject]@{ ExitCode = $exitCode; Output = $output; StdOut = $stdOut }
 }
@@ -165,7 +165,7 @@ function Invoke-WithRetry {
             return & $ScriptBlock
         }
         catch {
-            Write-LabLog "$Activity - Versuch $i/$Attempts fehlgeschlagen: $($_.Exception.Message)"
+            Write-LabLog "$Activity - attempt $i/$Attempts failed: $($_.Exception.Message)"
             if ($i -eq $Attempts) { throw }
             Start-Sleep -Seconds $DelaySeconds
         }
@@ -174,7 +174,7 @@ function Invoke-WithRetry {
 
 function Write-Utf8File {
     param([Parameter(Mandatory)][string] $Path, [Parameter(Mandatory)][string] $Content)
-    # Mit BOM, damit Windows PowerShell 5.1 Umlaute korrekt liest.
+    # With BOM, so that Windows PowerShell 5.1 reads umlauts correctly.
     [IO.File]::WriteAllText($Path, $Content, (New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $true))
 }
 
@@ -213,7 +213,7 @@ function Get-PendingRebootReason {
         $reasons += 'Windows Update'
     }
     if (Test-Path -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\JoinDomain') {
-        $reasons += 'Domaenenbeitritt'
+        $reasons += 'domain join'
     }
     return $reasons
 }
@@ -228,13 +228,13 @@ function Wait-DomainJoinComplete {
             try { $secureChannel = Test-ComputerSecureChannel } catch { $secureChannel = $false }
         }
         if ($secureChannel) {
-            Write-LabLog "Domaenenbeitritt zu $($computerSystem.Domain) abgeschlossen, Secure Channel ok."
+            Write-LabLog "Domain join to $($computerSystem.Domain) finished, secure channel ok."
             return
         }
         if ((Get-Date) -gt $deadline) {
-            throw 'Domaenenbeitritt nach 30 Minuten nicht abgeschlossen.'
+            throw 'Domain join not finished after 30 minutes.'
         }
-        Write-LabLog "Warte auf Domaenenbeitritt (Teil der Domain: $($computerSystem.PartOfDomain), Neustart ausstehend: $joinPending)."
+        Write-LabLog "Waiting for the domain join (part of domain: $($computerSystem.PartOfDomain), restart pending: $joinPending)."
         Start-Sleep -Seconds 20
     }
 }
@@ -261,9 +261,9 @@ function Save-OwnScript {
 }
 
 function Get-LabUsersText {
-    # LabUsers.psd1 als Base64 in der userData der VM (IMDS). Als Run-Command-Parameter wuerde die Kommandozeile
-    # mit den anderen Base64-Parametern zu lang (Windows-Grenze 32.767 Zeichen, PowerShell startet dann nicht).
-    $b64 = Invoke-WithRetry -Activity 'userData lesen (IMDS)' -Attempts 5 -DelaySeconds 15 -ScriptBlock {
+    # LabUsers.psd1 as Base64 in the userData of the VM (IMDS). As a Run Command parameter the command line
+    # with the other Base64 parameters would be too long (Windows limit 32,767 characters, PowerShell then does not start).
+    $b64 = Invoke-WithRetry -Activity 'Read userData (IMDS)' -Attempts 5 -DelaySeconds 15 -ScriptBlock {
         $request = [Net.WebRequest]::Create('http://169.254.169.254/metadata/instance/compute/userData?api-version=2021-01-01&format=text')
         $request.Headers.Add('Metadata', 'true')
         $request.Proxy = $null
@@ -275,14 +275,14 @@ function Get-LabUsersText {
         }
         finally { $response.Dispose() }
     }
-    if (-not $b64) { throw 'userData der VM ist leer, LabUsers.psd1 fehlt.' }
+    if (-not $b64) { throw 'userData of the VM is empty, LabUsers.psd1 missing.' }
     ConvertFrom-Base64String $b64
 }
 
 function Register-InstallTask {
-    # Registriert und startet den Installationstask und prueft, dass die Phase 'Install' wirklich anlaeuft (Start-Marke).
-    # Kurz nach dem Domaenenbeitritt kann die Anmeldung als Domain-Admin scheitern (DC-Suche, Replikation); dann laeuft
-    # der Task gar nicht erst an und wird nach einer Minute neu registriert und gestartet.
+    # Registers and starts the installation task and checks that phase 'Install' really starts (start marker).
+    # Shortly after the domain join the sign-in as domain admin can fail (DC locator, replication); then the task
+    # does not start at all and is registered and started again after a minute.
     param(
         [Parameter(Mandatory)][object] $Action,
         [Parameter(Mandatory)][object] $Settings
@@ -299,13 +299,13 @@ function Register-InstallTask {
                 Start-Sleep -Seconds 5
                 $task = Get-ScheduledTask -TaskName $InstallTaskName
                 if ($task.State -ne 'Running' -and -not (Test-Path -Path $StartedMarker)) {
-                    # Task schon beendet, ohne dass die Phase gestartet ist (z. B. Anmeldefehler).
+                    # Task already ended without the phase having started (e.g. sign-in error).
                     Start-Sleep -Seconds 5
                     break
                 }
             }
             if ((Test-Path -Path $StartedMarker) -or (Get-ScheduledTask -TaskName $InstallTaskName).State -eq 'Running') {
-                Write-LabLog "Installationsphase als $NetbiosName\$AdminUser gestartet (Task $InstallTaskName)."
+                Write-LabLog "Installation phase started as $NetbiosName\$AdminUser (task $InstallTaskName)."
                 return
             }
             $info = Get-ScheduledTaskInfo -TaskName $InstallTaskName
@@ -316,9 +316,9 @@ function Register-InstallTask {
         }
         Stop-ScheduledTask -TaskName $InstallTaskName -ErrorAction SilentlyContinue
         if ($attempt -ge $attempts) {
-            throw "Installationstask startet nicht ($reason)."
+            throw "Installation task does not start ($reason)."
         }
-        Write-LabLog "Installationstask nicht angelaufen ($reason), neuer Versuch in 60 Sekunden ($attempt/$attempts)."
+        Write-LabLog "Installation task did not start ($reason), next attempt in 60 seconds ($attempt/$attempts)."
         Start-Sleep -Seconds 60
     }
 }
@@ -350,7 +350,7 @@ function Invoke-InstallTask {
     while ((Get-ScheduledTask -TaskName $InstallTaskName).State -eq 'Running') {
         if ((Get-Date) -gt $deadline) {
             Stop-ScheduledTask -TaskName $InstallTaskName
-            throw "Installationsphase nach $TimeoutMinutes Minuten abgebrochen."
+            throw "Installation phase aborted after $TimeoutMinutes minutes."
         }
         Start-Sleep -Seconds 30
     }
@@ -363,35 +363,35 @@ function Invoke-InstallTask {
     if ($result -ne '0') {
         $installLog = Join-Path $LogDir 'Install-ExchangeServer-Install.log'
         $tail = Get-Content -Path $installLog -Tail 40 -ErrorAction SilentlyContinue
-        throw "Installationsphase fehlgeschlagen (Ergebnis $result, Task-Code $($taskInfo.LastTaskResult)).`n$($tail -join "`n")"
+        throw "Installation phase failed (result $result, task code $($taskInfo.LastTaskResult)).`n$($tail -join "`n")"
     }
 }
 
 function Invoke-OrchestratePhase {
     if (Test-Path -Path $DoneMarker) {
-        Write-LabLog 'Exchange ist bereits installiert und konfiguriert, nichts zu tun.'
+        Write-LabLog 'Exchange is already installed and configured, nothing to do.'
         return
     }
     foreach ($name in 'AdminPasswordB64', 'LabUserPasswordB64', 'UpdateScriptB64', 'MaintenanceScriptB64') {
         if (-not (Get-Variable -Name $name -ValueOnly)) {
-            throw "Parameter $name fehlt."
+            throw "Parameter $name missing."
         }
     }
 
     Wait-DomainJoinComplete
-    # Die Anmeldung des Installationstasks fragt den naechstgelegenen DC; DC02 muss das Admin-Konto kennen.
+    # The sign-in of the installation task asks the nearest DC; DC02 must know the admin account.
     Import-Module -Name ActiveDirectory
     Wait-SecondDomainController
     $pending = Get-PendingRebootReason
     if ($pending) {
-        Write-LabLog "Hinweis: Neustart ausstehend ($($pending -join ', ')). Exchange-Setup prueft das selbst."
+        Write-LabLog "Note: restart pending ($($pending -join ', ')). Exchange setup checks this itself."
     }
 
     Invoke-InstallTask
 
     Set-Content -Path $DoneMarker -Value (Get-Date -Format o) -Encoding ASCII
-    Write-LabLog 'Exchange installiert und konfiguriert. Neustart in 120 Sekunden, danach Update-Lauf.'
-    & shutdown.exe /r /t 120 /c 'ExchangeLab: Neustart nach Exchange-Installation' /d p:4:2 | Out-Null
+    Write-LabLog 'Exchange installed and configured. Restart in 120 seconds, then the update run.'
+    & shutdown.exe /r /t 120 /c 'ExchangeLab: restart after the Exchange installation' /d p:4:2 | Out-Null
 }
 
 #endregion
@@ -411,14 +411,14 @@ function Initialize-LabDirectory {
     $forest = Get-ADForest
     if ($forest.UPNSuffixes -notcontains $PublicDomainName) {
         Set-ADForest -Identity $forest -UPNSuffixes @{ Add = $PublicDomainName }
-        Write-LabLog "UPN-Suffix $PublicDomainName hinzugefuegt."
+        Write-LabLog "UPN suffix $PublicDomainName added."
     }
 
     $domainDn = (Get-ADDomain).DistinguishedName
     $companyDn = "OU=$CompanyOu,$domainDn"
     if (-not [adsi]::Exists("LDAP://$DcComputerName.$DomainName/$companyDn")) {
         New-ADOrganizationalUnit -Name $CompanyOu -Path $domainDn
-        Write-LabLog "OU $companyDn angelegt."
+        Write-LabLog "OU $companyDn created."
     }
 
     $data = Import-PowerShellDataFile -Path $LabUsersFile
@@ -429,11 +429,11 @@ function Initialize-LabDirectory {
         $name = $parts[0] -replace '^OU=', ''
         $parentDn = if ($parts.Count -gt 1) { "$($parts[1]),$companyDn" } else { $companyDn }
         New-ADOrganizationalUnit -Name $name -Path $parentDn
-        Write-LabLog "OU $ouDn angelegt."
+        Write-LabLog "OU $ouDn created."
     }
 
     foreach ($user in $data.Users) {
-        # OU, Anschrift und Fax kommen vom Standort des Benutzers (Sites in LabUsers.psd1).
+        # OU, address and fax come from the site of the user (Sites in LabUsers.psd1).
         $site = $data.Sites[$user.Site]
         $displayName = "$($user.GivenName) $($user.Surname)"
         $attributes = @{
@@ -451,7 +451,7 @@ function Initialize-LabDirectory {
             OfficePhone       = $user.OfficePhone
             MobilePhone       = $user.MobilePhone
             Fax               = $site.Fax
-            # Lab-Kompromiss: Ohne das laeuft das Kennwort nach 42 Tagen (Default Domain Policy) ab.
+            # Lab compromise: without this the password expires after 42 days (Default Domain Policy).
             PasswordNeverExpires = $true
         }
         if ($user.Department) { $attributes.Department = $user.Department }
@@ -462,39 +462,39 @@ function Initialize-LabDirectory {
         }
         else {
             New-ADUser -Name $displayName -SamAccountName $user.SamAccountName -Path "$($site.OrganizationalUnit),$companyDn" -AccountPassword $LabUserPassword -Enabled $true @attributes
-            Write-LabLog "Benutzer $($user.SamAccountName) angelegt."
+            Write-LabLog "User $($user.SamAccountName) created."
         }
-        # -Country setzt nur c; Name (co) und Laendercode (countryCode) zeigen ADUC und das Adressbuch an.
+        # -Country sets only c; ADUC and the address book show the name (co) and the country code (countryCode).
         Set-ADUser -Identity $user.SamAccountName -Replace @{ co = $data.Country.Name; countryCode = $data.Country.Number }
     }
 
-    # Zweiter Durchlauf, weil Vorgesetzte erst existieren muessen.
+    # Second pass, because managers must exist first.
     if ($data.Managers) {
         foreach ($entry in $data.Managers.GetEnumerator()) {
             Set-ADUser -Identity $entry.Key -Manager $entry.Value
         }
-        Write-LabLog "Vorgesetzte fuer $($data.Managers.Count) Benutzer gesetzt."
+        Write-LabLog "Managers set for $($data.Managers.Count) users."
     }
 
     Set-ADUser -Identity $AdminUser -PasswordNeverExpires $true
-    Write-LabLog "Kennwortablauf fuer $AdminUser und die Lab-Benutzer deaktiviert."
+    Write-LabLog "Password expiry turned off for $AdminUser and the lab users."
     return $data
 }
 
 function Enable-AdRecycleBin {
-    # Nicht fatal: Der Papierkorb ist eine Komfortfunktion und darf die Exchange-Installation nicht abbrechen.
-    # Laeuft als Domain-Admin des Forest-Erstellers, der zugleich Enterprise Admin ist.
+    # Not fatal: the Recycle Bin is a convenience feature and must not abort the Exchange installation.
+    # Runs as domain admin of the forest creator, who is also Enterprise Admin.
     try {
         $feature = Get-ADOptionalFeature -Identity 'Recycle Bin Feature'
         if ($feature.EnabledScopes.Count -gt 0) {
-            Write-LabLog 'AD-Papierkorb ist bereits aktiv.'
+            Write-LabLog 'AD Recycle Bin is already enabled.'
             return
         }
         Enable-ADOptionalFeature -Identity 'Recycle Bin Feature' -Scope ForestOrConfigurationSet -Target (Get-ADForest).Name -Confirm:$false
-        Write-LabLog 'AD-Papierkorb aktiviert.'
+        Write-LabLog 'AD Recycle Bin enabled.'
     }
     catch {
-        Write-LabLog "WARNUNG: AD-Papierkorb nicht aktiviert: $($_.Exception.Message)"
+        Write-LabLog "WARNING: AD Recycle Bin not enabled: $($_.Exception.Message)"
     }
 }
 
@@ -507,34 +507,34 @@ function Assert-DomainControllerBuild {
         }
     }
     catch {
-        # Nur die Pruefung entfaellt; Marketplace-Images "latest" erfuellen die Bedingung.
-        Write-LabLog "WARNUNG: Build des DC $dcFqdn nicht pruefbar: $($_.Exception.Message)"
+        # Only the check is skipped; Marketplace images "latest" meet the condition.
+        Write-LabLog "WARNING: build of DC $dcFqdn not checkable: $($_.Exception.Message)"
         return
     }
-    Write-LabLog "DC $dcFqdn hat Build $($build.Build).$($build.Ubr)."
+    Write-LabLog "DC $dcFqdn has build $($build.Build).$($build.Ubr)."
     if ($build.Build -eq 26100 -and $build.Ubr -lt 7171) {
-        throw "DC $dcFqdn braucht fuer PrepareSchema mindestens Build 26100.7171 (Update November 2025)."
+        throw "DC $dcFqdn needs at least build 26100.7171 (update November 2025) for PrepareSchema."
     }
 }
 
 function Wait-SecondDomainController {
-    # Das Deployment wartet nicht auf die Erstreplikation des zweiten DC. Bis er das Admin-Konto kennt, schlagen
-    # Anmeldungen fehl, die die DC-Suche zu ihm schickt (gleicher Standort). Nicht fatal: Setup laeuft gegen DC01.
+    # The deployment does not wait for the initial replication of the second DC. Until it knows the admin account,
+    # sign-ins that the DC locator sends to it fail (same site). Not fatal: setup runs against DC01.
     if (-not $SecondDcComputerName) { return }
     $dc2 = "$SecondDcComputerName.$DomainName"
     $deadline = (Get-Date).AddMinutes(30)
     while ($true) {
         try {
             Get-ADUser -Identity $AdminUser -Server $dc2 -ErrorAction Stop | Out-Null
-            Write-LabLog "Zweiter DC $dc2 kennt $AdminUser (Erstreplikation fertig)."
+            Write-LabLog "Second DC $dc2 knows $AdminUser (initial replication done)."
             return
         }
         catch {
             if ((Get-Date) -gt $deadline) {
-                Write-LabLog "WARNUNG: Zweiter DC $dc2 nach 30 Minuten nicht bereit ($($_.Exception.Message)), Exchange-Setup laeuft gegen den ersten DC."
+                Write-LabLog "WARNING: second DC $dc2 not ready after 30 minutes ($($_.Exception.Message)), Exchange setup runs against the first DC."
                 return
             }
-            Write-LabLog "Warte auf zweiten DC ${dc2}: $($_.Exception.Message)"
+            Write-LabLog "Waiting for the second DC ${dc2}: $($_.Exception.Message)"
             Start-Sleep -Seconds 30
         }
     }
@@ -544,25 +544,25 @@ function Invoke-ExchangeSetup {
     param([Parameter(Mandatory)][string] $Step, [Parameter(Mandatory)][string[]] $Arguments)
 
     $setupExe = Join-Path $MediaDir 'Setup.exe'
-    # Immer gegen den ersten DC: Ein zweiter DC im selben Standort kann waehrend seiner Erstreplikation noch
-    # kein azadmin kennen ("credential is invalid", CannotAccessAD; Testdeployment 2026-11-26).
+    # Always against the first DC: a second DC in the same site may not know azadmin yet during its initial
+    # replication ("credential is invalid", CannotAccessAD; test deployment 2026-11-26).
     $allArguments = $Arguments + "/DomainController:$DcComputerName.$DomainName" + '/IAcceptExchangeServerLicenseTerms_DiagnosticDataOFF'
-    # Zwei Versuche: Ein transienter AD-Fehler bricht das Setup ab, ein erneuter Aufruf setzt an der Abbruchstelle fort.
-    Invoke-WithRetry -Activity "Exchange-Setup $Step" -Attempts 2 -DelaySeconds 120 -ScriptBlock {
+    # Two attempts: a transient AD error aborts the setup, calling it again continues where it stopped.
+    Invoke-WithRetry -Activity "Exchange setup $Step" -Attempts 2 -DelaySeconds 120 -ScriptBlock {
         $outFile = Join-Path $LogDir "ExchangeSetup-$Step.out.log"
-        Write-LabLog "Exchange-Setup ${Step}: $($allArguments -join ' ')"
+        Write-LabLog "Exchange setup ${Step}: $($allArguments -join ' ')"
         $process = Start-Process -FilePath $setupExe -ArgumentList $allArguments -Wait -PassThru -NoNewWindow -RedirectStandardOutput $outFile -RedirectStandardError "$outFile.err"
         if ($process.ExitCode -ne 0) {
             $tail = Get-Content -Path 'C:\ExchangeSetupLogs\ExchangeSetup.log' -Tail 30 -ErrorAction SilentlyContinue
-            throw "Exchange-Setup $Step mit Exit-Code $($process.ExitCode) beendet.`n$($tail -join "`n")"
+            throw "Exchange setup $Step ended with exit code $($process.ExitCode).`n$($tail -join "`n")"
         }
     }
-    Write-LabLog "Exchange-Setup $Step erfolgreich."
+    Write-LabLog "Exchange setup $Step succeeded."
 }
 
 function Install-Exchange {
     if (Get-Service -Name MSExchangeIS -ErrorAction SilentlyContinue) {
-        Write-LabLog 'Exchange ist bereits installiert.'
+        Write-LabLog 'Exchange is already installed.'
         return
     }
     Assert-DomainControllerBuild
@@ -573,14 +573,14 @@ function Install-Exchange {
 }
 
 function Connect-ExchangeSession {
-    # Neues Kerberos-Ticket, damit die beim PrepareAD vergebene Gruppe "Organization Management" wirkt.
+    # New Kerberos ticket, so that the group "Organization Management" granted during PrepareAD takes effect.
     & klist.exe purge | Out-Null
     $uri = ('http://{0}.{1}/PowerShell/' -f $env:COMPUTERNAME, $DomainName).ToLowerInvariant()
-    $session = Invoke-WithRetry -Activity 'Exchange-PowerShell-Verbindung' -Attempts 20 -DelaySeconds 30 -ScriptBlock {
+    $session = Invoke-WithRetry -Activity 'Exchange PowerShell connection' -Attempts 20 -DelaySeconds 30 -ScriptBlock {
         New-PSSession -ConfigurationName Microsoft.Exchange -ConnectionUri $uri -Authentication Kerberos
     }
     Import-PSSession -Session $session -DisableNameChecking -AllowClobber | Out-Null
-    Write-LabLog "Exchange-PowerShell verbunden ($uri)."
+    Write-LabLog "Exchange PowerShell connected ($uri)."
 }
 
 function Initialize-ExchangeConfiguration {
@@ -590,7 +590,7 @@ function Initialize-ExchangeConfiguration {
     $mailHost = "mail.$PublicDomainName"
     $baseUrl = "https://$mailHost"
 
-    # Accepted Domain und Adressrichtlinie
+    # Accepted domain and address policy
     if (-not (Get-AcceptedDomain | Where-Object { "$($_.DomainName)" -eq $PublicDomainName })) {
         New-AcceptedDomain -Name $PublicDomainName -DomainName $PublicDomainName -DomainType Authoritative | Out-Null
     }
@@ -598,9 +598,9 @@ function Initialize-ExchangeConfiguration {
     $policy = Get-EmailAddressPolicy | Where-Object { "$($_.Priority)" -eq 'Lowest' } | Select-Object -First 1
     Set-EmailAddressPolicy -Identity $policy.Name -EnabledEmailAddressTemplates "SMTP:%m@$PublicDomainName", "smtp:%m@$DomainName"
     Update-EmailAddressPolicy -Identity $policy.Name
-    Write-LabLog "Accepted Domain $PublicDomainName ist Standard, Adressrichtlinie '$($policy.Name)' angewendet."
+    Write-LabLog "Accepted domain $PublicDomainName is default, address policy '$($policy.Name)' applied."
 
-    # Postfaecher
+    # Mailboxes
     $database = (Get-MailboxDatabase -Server $server | Select-Object -First 1).Name
     foreach ($user in $Users) {
         $upn = '{0}@{1}' -f $user.SamAccountName.ToLowerInvariant(), $PublicDomainName
@@ -609,7 +609,7 @@ function Initialize-ExchangeConfiguration {
             Invoke-WithRetry -Activity "Enable-Mailbox $upn" -Attempts 5 -DelaySeconds 30 -ScriptBlock {
                 Enable-Mailbox -Identity $upn -Database $database | Out-Null
             }
-            Write-LabLog "Postfach fuer $upn angelegt."
+            Write-LabLog "Mailbox for $upn created."
         }
     }
 
@@ -622,26 +622,26 @@ function Initialize-ExchangeConfiguration {
             Import-ExchangeCertificate -Server $server -FileData ([IO.File]::ReadAllBytes($pfxFile)) -Password (ConvertTo-SecureString -String $PfxPassword -AsPlainText -Force) -PrivateKeyExportable $true | Out-Null
         }
         Enable-ExchangeCertificate -Server $server -Thumbprint $thumbprint -Services 'IIS,SMTP' -Force -Confirm:$false
-        Write-LabLog "Zertifikat $($certificate.Subject) ($thumbprint, gueltig bis $($certificate.NotAfter)) fuer IIS und SMTP aktiviert."
+        Write-LabLog "Certificate $($certificate.Subject) ($thumbprint, valid until $($certificate.NotAfter)) enabled for IIS and SMTP."
     }
     else {
-        Write-LabLog "WARNUNG: $pfxFile fehlt, Exchange nutzt weiter das selbstsignierte Zertifikat."
+        Write-LabLog "WARNING: $pfxFile missing, Exchange keeps using the self-signed certificate."
     }
 
-    # Interne und externe URLs
+    # Internal and external URLs
     Set-OwaVirtualDirectory -Identity "$server\owa (Default Web Site)" -InternalUrl "$baseUrl/owa" -ExternalUrl "$baseUrl/owa"
     Set-EcpVirtualDirectory -Identity "$server\ecp (Default Web Site)" -InternalUrl "$baseUrl/ecp" -ExternalUrl "$baseUrl/ecp"
     Set-WebServicesVirtualDirectory -Identity "$server\EWS (Default Web Site)" -InternalUrl "$baseUrl/EWS/Exchange.asmx" -ExternalUrl "$baseUrl/EWS/Exchange.asmx"
     Set-OabVirtualDirectory -Identity "$server\OAB (Default Web Site)" -InternalUrl "$baseUrl/OAB" -ExternalUrl "$baseUrl/OAB"
     Set-ActiveSyncVirtualDirectory -Identity "$server\Microsoft-Server-ActiveSync (Default Web Site)" -InternalUrl "$baseUrl/Microsoft-Server-ActiveSync" -ExternalUrl "$baseUrl/Microsoft-Server-ActiveSync"
     Set-MapiVirtualDirectory -Identity "$server\mapi (Default Web Site)" -InternalUrl "$baseUrl/mapi" -ExternalUrl "$baseUrl/mapi"
-    # Mit ExternalHostname verlangt Exchange eine externe Authentifizierungsmethode; vorhandene beibehalten.
+    # With ExternalHostname Exchange requires an external authentication method; keep the existing ones.
     $outlookAnywhere = Get-OutlookAnywhere -Identity "$server\Rpc (Default Web Site)"
     $externalAuth = "$($outlookAnywhere.ExternalClientAuthenticationMethod)"
     if (-not $externalAuth) { $externalAuth = 'Ntlm' }
     Set-OutlookAnywhere -Identity "$server\Rpc (Default Web Site)" -InternalHostname $mailHost -ExternalHostname $mailHost -InternalClientsRequireSsl $true -ExternalClientsRequireSsl $true -ExternalClientAuthenticationMethod $externalAuth
     Set-ClientAccessService -Identity $server -AutoDiscoverServiceInternalUri "https://autodiscover.$PublicDomainName/Autodiscover/Autodiscover.xml"
-    Write-LabLog "Interne und externe URLs auf $baseUrl gesetzt, Autodiscover-SCP konfiguriert."
+    Write-LabLog "Internal and external URLs set to $baseUrl, Autodiscover SCP configured."
 }
 
 function Get-LabRecipientByAlias {
@@ -650,8 +650,8 @@ function Get-LabRecipientByAlias {
 }
 
 function Initialize-LabRecipient {
-    # Beispielempfaenger fuer die Uebungen. Bestehende Objekte bleiben unveraendert, fehlende Berechtigungen
-    # werden ergaenzt. Nicht fatal: Die Beispiele duerfen die Exchange-Installation nicht scheitern lassen.
+    # Sample recipients for the exercises. Existing objects stay unchanged, missing permissions
+    # are added. Not fatal: the samples must not make the Exchange installation fail.
     param([Parameter(Mandatory)][hashtable] $LabData)
 
     try {
@@ -661,22 +661,22 @@ function Initialize-LabRecipient {
         foreach ($group in $LabData.DistributionGroups) {
             if (Get-LabRecipientByAlias -Alias $group.Alias) { continue }
             New-DistributionGroup -Name $group.Name -Alias $group.Alias -SamAccountName $group.Alias -Type Distribution -OrganizationalUnit "$($group.OrganizationalUnit),$companyDn" -Members $group.Members | Out-Null
-            Write-LabLog "Verteiler $($group.Alias) mit $($group.Members.Count) Mitgliedern angelegt."
+            Write-LabLog "Distribution group $($group.Alias) with $($group.Members.Count) members created."
         }
 
         foreach ($shared in $LabData.SharedMailboxes) {
             if (-not (Get-LabRecipientByAlias -Alias $shared.Alias)) {
-                Invoke-WithRetry -Activity "Freigegebenes Postfach $($shared.Alias)" -Attempts 5 -DelaySeconds 30 -ScriptBlock {
+                Invoke-WithRetry -Activity "Shared mailbox $($shared.Alias)" -Attempts 5 -DelaySeconds 30 -ScriptBlock {
                     New-Mailbox -Shared -Name $shared.Name -Alias $shared.Alias -SamAccountName $shared.Alias -OrganizationalUnit "$($shared.OrganizationalUnit),$companyDn" -Database $database | Out-Null
                 }
-                Write-LabLog "Freigegebenes Postfach $($shared.Alias) angelegt."
+                Write-LabLog "Shared mailbox $($shared.Alias) created."
             }
             foreach ($user in $shared.FullAccess) {
                 $existing = Get-MailboxPermission -Identity $shared.Alias -User $user -ErrorAction SilentlyContinue | Where-Object { "$($_.AccessRights)" -match 'FullAccess' }
                 if (-not $existing) {
-                    # AutoMapping: Outlook blendet das Postfach beim Benutzer automatisch ein.
+                    # AutoMapping: Outlook adds the mailbox for the user automatically.
                     Add-MailboxPermission -Identity $shared.Alias -User $user -AccessRights FullAccess -InheritanceType All -AutoMapping $true | Out-Null
-                    Write-LabLog "Vollzugriff auf $($shared.Alias) fuer $user."
+                    Write-LabLog "Full access to $($shared.Alias) for $user."
                 }
             }
             $mailboxDn = (Get-Mailbox -Identity $shared.Alias).DistinguishedName
@@ -684,79 +684,79 @@ function Initialize-LabRecipient {
                 $existing = Get-ADPermission -Identity $mailboxDn -User $user -ErrorAction SilentlyContinue | Where-Object { "$($_.ExtendedRights)" -match 'Send-As' }
                 if (-not $existing) {
                     Add-ADPermission -Identity $mailboxDn -User $user -ExtendedRights 'Send As' | Out-Null
-                    Write-LabLog "Senden als $($shared.Alias) fuer $user."
+                    Write-LabLog "Send as $($shared.Alias) for $user."
                 }
             }
         }
 
         foreach ($room in $LabData.RoomMailboxes) {
             if (Get-LabRecipientByAlias -Alias $room.Alias) { continue }
-            Invoke-WithRetry -Activity "Raumpostfach $($room.Alias)" -Attempts 5 -DelaySeconds 30 -ScriptBlock {
+            Invoke-WithRetry -Activity "Room mailbox $($room.Alias)" -Attempts 5 -DelaySeconds 30 -ScriptBlock {
                 New-Mailbox -Room -Name $room.Name -Alias $room.Alias -SamAccountName $room.Alias -OrganizationalUnit "$($room.OrganizationalUnit),$companyDn" -Database $database | Out-Null
             }
-            Invoke-WithRetry -Activity "Kapazitaet $($room.Alias)" -Attempts 5 -DelaySeconds 30 -ScriptBlock {
+            Invoke-WithRetry -Activity "Capacity $($room.Alias)" -Attempts 5 -DelaySeconds 30 -ScriptBlock {
                 Set-Mailbox -Identity $room.Alias -ResourceCapacity $room.Capacity
             }
-            Write-LabLog "Raumpostfach $($room.Alias) (Kapazitaet $($room.Capacity)) angelegt."
+            Write-LabLog "Room mailbox $($room.Alias) (capacity $($room.Capacity)) created."
         }
 
         foreach ($contact in $LabData.Contacts) {
             if (-not (Get-LabRecipientByAlias -Alias $contact.Alias)) {
                 New-MailContact -Name $contact.Name -Alias $contact.Alias -ExternalEmailAddress $contact.ExternalEmailAddress -OrganizationalUnit "$($contact.OrganizationalUnit),$companyDn" | Out-Null
-                Write-LabLog "Kontakt $($contact.Alias) angelegt."
+                Write-LabLog "Contact $($contact.Alias) created."
             }
             Set-Contact -Identity $contact.Alias -Phone $contact.Phone -Fax $contact.Fax -City $contact.City
         }
     }
     catch {
-        Write-LabLog "WARNUNG: Beispielempfaenger unvollstaendig: $($_.Exception.Message)"
+        Write-LabLog "WARNING: sample recipients incomplete: $($_.Exception.Message)"
     }
 }
 
 function Initialize-LabMailboxLanguage {
-    # Sprache, Datumsformat und Zeitzone aller Lab-Postfaecher; Standardordner heissen danach z. B.
-    # "Posteingang" bzw. "Inbox", ohne Rueckfrage bei der ersten OWA-Anmeldung. Nicht fatal.
+    # Language, date format and time zone of all lab mailboxes; afterwards the default folders are called e.g.
+    # "Posteingang" or "Inbox", without a prompt at the first OWA sign-in. Not fatal.
     param([Parameter(Mandatory)][hashtable] $LabData)
 
     $identities = @($LabData.Users | ForEach-Object { $_.SamAccountName }) + @($LabData.SharedMailboxes | ForEach-Object { $_.Alias }) + @($LabData.RoomMailboxes | ForEach-Object { $_.Alias })
     foreach ($identity in $identities) {
         try {
-            Invoke-WithRetry -Activity "Postfachsprache $identity" -Attempts 3 -DelaySeconds 20 -ScriptBlock {
+            Invoke-WithRetry -Activity "Mailbox language $identity" -Attempts 3 -DelaySeconds 20 -ScriptBlock {
                 Set-MailboxRegionalConfiguration -Identity $identity -Language $LanguageSetting.Culture -DateFormat $LanguageSetting.DateFormat -TimeFormat $LanguageSetting.TimeFormat -TimeZone $MailboxTimeZone -LocalizeDefaultFolderName
             }
         }
         catch {
-            Write-LabLog "WARNUNG: Postfachsprache fuer $identity nicht gesetzt: $($_.Exception.Message)"
+            Write-LabLog "WARNING: mailbox language for $identity not set: $($_.Exception.Message)"
         }
     }
-    Write-LabLog "Postfachsprache $($LanguageSetting.Culture) fuer $($identities.Count) Postfaecher gesetzt."
+    Write-LabLog "Mailbox language $($LanguageSetting.Culture) set for $($identities.Count) mailboxes."
 }
 
 function Register-InitialUpdate {
     $content = Get-Content -Path $UpdateScriptFile -Raw
     Register-LabUpdateTask -ScriptContent $content -TaskName $UpdateTaskName
-    Write-LabLog 'Update-Task auf dem Exchange-Server registriert (laeuft nach dem Neustart). Die DCs folgen am Ende des Deployments.'
+    Write-LabLog 'Update task registered on the Exchange server (runs after the restart). The DCs follow at the end of the deployment.'
 }
 
 function Register-LabMaintenance {
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$MaintenanceScriptFile`""
-    # Nachts ist die VM meist aus (Auto-Shutdown): mittags plus StartWhenAvailable holt verpasste Laeufe nach.
+    # At night the VM is usually off (auto-shutdown): at noon plus StartWhenAvailable catches up missed runs.
     $trigger = New-ScheduledTaskTrigger -Daily -At '12:00'
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 1) -StartWhenAvailable
     Register-ScheduledTask -TaskName $MaintenanceTaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
-    Write-LabLog "Wartungs-Task $MaintenanceTaskName registriert (taeglich 12:00, Log-Bereinigung und Zertifikatserneuerung)."
+    Write-LabLog "Maintenance task $MaintenanceTaskName registered (daily at 12:00, log cleanup and certificate renewal)."
 }
 
 function Initialize-LabOutlookPolicy {
-    # Das neue Outlook fuer Windows unterstuetzt kein Exchange on Premises. Die GPO blendet den Umschalter
-    # im klassischen Outlook aus und schaltet die automatische Migration ab. Nicht fatal.
+    # The new Outlook for Windows does not support Exchange on-premises. The GPO hides the toggle
+    # in the classic Outlook and turns off the automatic migration. Not fatal.
     $name = $LanguageSetting.OutlookPolicy
     try {
         Import-Module -Name GroupPolicy
         if (-not (Get-GPO -Name $name -ErrorAction SilentlyContinue)) {
             New-GPO -Name $name -Comment $LanguageSetting.OutlookPolicyComment | Out-Null
-            Write-LabLog "GPO '$name' angelegt."
+            Write-LabLog "GPO '$name' created."
         }
         Set-GPRegistryValue -Name $name -Key 'HKCU\Software\Policies\Microsoft\office\16.0\outlook\options\general' -ValueName 'HideNewOutlookToggle' -Type DWord -Value 1 | Out-Null
         Set-GPRegistryValue -Name $name -Key 'HKCU\Software\Policies\Microsoft\office\16.0\outlook\preferences' -ValueName 'NewOutlookMigrationUserSetting' -Type DWord -Value 0 | Out-Null
@@ -764,17 +764,17 @@ function Initialize-LabOutlookPolicy {
         $target = "OU=$CompanyOu,$((Get-ADDomain).DistinguishedName)"
         if (-not ((Get-GPInheritance -Target $target).GpoLinks | Where-Object { $_.DisplayName -eq $name })) {
             New-GPLink -Name $name -Target $target | Out-Null
-            Write-LabLog "GPO '$name' mit $target verknuepft."
+            Write-LabLog "GPO '$name' linked to $target."
         }
     }
     catch {
-        Write-LabLog "WARNUNG: GPO '$name' nicht vollstaendig eingerichtet: $($_.Exception.Message)"
+        Write-LabLog "WARNING: GPO '$name' not completely set up: $($_.Exception.Message)"
     }
 }
 
 function Move-LabClientComputer {
-    # Der Client tritt parallel zur Exchange-Installation in den Standardcontainer bei und landet hier in
-    # der Lab-Struktur, damit Gruppenrichtlinien der Firmen-OU greifen. Nicht fatal.
+    # The client joins the default container in parallel to the Exchange installation and is moved here into
+    # the lab structure, so that group policies of the company OU apply. Not fatal.
     param([Parameter(Mandatory)][hashtable] $LabData)
 
     if (-not $ClientComputerName) { return }
@@ -784,23 +784,23 @@ function Move-LabClientComputer {
         for ($i = 1; $i -le 20 -and -not $computer; $i++) {
             $computer = Get-ADComputer -Filter "Name -eq '$ClientComputerName'"
             if (-not $computer) {
-                Write-LabLog "Client $ClientComputerName noch nicht in der Domain, warte (Versuch $i/20)."
+                Write-LabLog "Client $ClientComputerName not in the domain yet, waiting (attempt $i/20)."
                 Start-Sleep -Seconds 30
             }
         }
         if (-not $computer) {
-            Write-LabLog "WARNUNG: Client $ClientComputerName nicht gefunden, bitte selbst nach $target verschieben."
+            Write-LabLog "WARNING: client $ClientComputerName not found, please move it to $target yourself."
             return
         }
         if ($computer.DistinguishedName -like "*,$target") {
-            Write-LabLog "Client $ClientComputerName liegt bereits in $target."
+            Write-LabLog "Client $ClientComputerName is already in $target."
             return
         }
         Move-ADObject -Identity $computer.DistinguishedName -TargetPath $target
-        Write-LabLog "Client $ClientComputerName nach $target verschoben."
+        Write-LabLog "Client $ClientComputerName moved to $target."
     }
     catch {
-        Write-LabLog "WARNUNG: Client $ClientComputerName nicht verschoben: $($_.Exception.Message)"
+        Write-LabLog "WARNING: client $ClientComputerName not moved: $($_.Exception.Message)"
     }
 }
 
@@ -810,18 +810,18 @@ function Write-UrlShortcut {
 }
 
 function Publish-LabDesktop {
-    # Orientierung fuer die Azubis direkt auf dem Desktop aller Benutzer. Nicht fatal.
+    # Orientation for the trainees directly on the desktop of all users. Not fatal.
     param([Parameter(Mandatory)][hashtable] $LabData)
 
     try {
         $desktop = Join-Path $env:PUBLIC 'Desktop'
         $mailHost = "mail.$PublicDomainName"
         $dcNames = @($DcComputerName, $SecondDcComputerName) | Where-Object { $_ }
-        # Lokaler Zertifikatsspeicher statt Get-ExchangeCertificate: In der Remote-Sitzung liefert der Filter
-        # auf Services nichts (im Testdeployment nachgewiesen).
+        # Local certificate store instead of Get-ExchangeCertificate: in the remote session the filter
+        # on Services returns nothing (shown in a test deployment).
         $certificate = Get-ChildItem -Path Cert:\LocalMachine\My | Where-Object { $_.Subject -like "*$PublicDomainName*" } |
             Sort-Object -Property NotAfter -Descending | Select-Object -First 1
-        # Texte der Lab-Info je Sprache; Freigabenamen wie in FileServer.psd1 der Sprache.
+        # Lab-Info texts per language; share names as in FileServer.psd1 of the language.
         $text = @{
             de = @{
                 Certificate = 'Aussteller {0}, gueltig bis {1}'; SelfSigned = 'selbstsigniert, kein Let''s-Encrypt-Zertifikat (siehe C:\ExchangeLab\letsencrypt-failed.txt)'
@@ -839,7 +839,7 @@ function Publish-LabDesktop {
                     '  .\SetupLogReviewer.ps1 -SetupLog C:\ExchangeSetupLogs\ExchangeSetup.log   Setup-Log auswerten'
                     ''
                     'STATUS UND LOGS (C:\ExchangeLab\Logs)'
-                    '  Update-LabServer.log       Update-Lauf nach der Installation, fertig bei "Keine ausstehenden Updates"'
+                    '  Update-LabServer.log       Update-Lauf nach der Installation, fertig bei "No pending updates"'
                     '  Invoke-LabMaintenance.log  taegliche Wartung: Log-Bereinigung, Zertifikatserneuerung'
                     '  Die Exchange-VM faehrt abends automatisch herunter (falls aktiviert), der erste DC laeuft durch.'
                 )
@@ -860,7 +860,7 @@ function Publish-LabDesktop {
                     '  .\SetupLogReviewer.ps1 -SetupLog C:\ExchangeSetupLogs\ExchangeSetup.log   analyse the setup log'
                     ''
                     'STATUS AND LOGS (C:\ExchangeLab\Logs)'
-                    '  Update-LabServer.log       update run after the installation, done at "Keine ausstehenden Updates"'
+                    '  Update-LabServer.log       update run after the installation, done at "No pending updates"'
                     '  Invoke-LabMaintenance.log  daily maintenance: log cleanup, certificate renewal'
                     '  The Exchange VM shuts down every evening (if enabled), the first DC keeps running.'
                 )
@@ -920,17 +920,17 @@ function Publish-LabDesktop {
         Write-UrlShortcut -Path (Join-Path $desktop 'OWA.url') -Url "https://$mailHost/owa"
         Write-UrlShortcut -Path (Join-Path $desktop 'ECP.url') -Url "https://$mailHost/ecp"
         Write-UrlShortcut -Path (Join-Path $desktop 'Lab-Logs.url') -Url 'file:///C:/ExchangeLab/Logs'
-        Write-LabLog "Lab-Info und Verknuepfungen auf $desktop abgelegt."
+        Write-LabLog "Lab-Info and shortcuts stored on $desktop."
     }
     catch {
-        Write-LabLog "WARNUNG: Lab-Info nicht abgelegt: $($_.Exception.Message)"
+        Write-LabLog "WARNING: Lab-Info not stored: $($_.Exception.Message)"
     }
 }
 
 function Register-LabPtrRecord {
-    # Azure-DHCP traegt keine PTR-Records ein, und Windows ueberlaesst sie bei DHCP-Adaptern dem DHCP-Server.
-    # Die Reverse-Zone bliebe leer (im Testdeployment nachgewiesen). Deshalb hier fuer alle Lab-Rechner aus
-    # deren A-Records in der AD-Zone. Laeuft am Ende, wenn alle VMs registriert sind. Nicht fatal.
+    # Azure DHCP does not register PTR records, and Windows leaves them to the DHCP server for DHCP adapters.
+    # The reverse zone would stay empty (shown in a test deployment). Therefore created here for all lab computers from
+    # their A records in the AD zone. Runs at the end, when all VMs are registered. Not fatal.
     try {
         Import-Module -Name DnsServer
         $dnsServer = "$DcComputerName.$DomainName"
@@ -949,38 +949,38 @@ function Register-LabPtrRecord {
             }
             $fqdn = ('{0}.{1}.' -f $record.HostName, $DomainName).ToLowerInvariant()
             Add-DnsServerResourceRecordPtr -ComputerName $dnsServer -ZoneName $zone -Name $name -PtrDomainName $fqdn
-            Write-LabLog "PTR-Record $ip -> $fqdn angelegt."
+            Write-LabLog "PTR record $ip -> $fqdn created."
         }
     }
     catch {
-        Write-LabLog "WARNUNG: PTR-Records nicht vollstaendig angelegt: $($_.Exception.Message)"
+        Write-LabLog "WARNING: PTR records not completely created: $($_.Exception.Message)"
     }
 }
 
 function Initialize-AdDefaultServer {
-    # Alle AD- und GPO-Aufrufe gegen den ersten DC: Ein zweiter DC kann ein eben angelegtes Objekt noch nicht kennen.
-    # Exchange-Cmdlets waehlen ihren DC selbst (Topologie) und haben keinen Parameter Server.
+    # All AD and GPO calls against the first DC: a second DC may not know an object that was just created.
+    # Exchange cmdlets choose their DC themselves (topology) and have no parameter Server.
     $server = "$DcComputerName.$DomainName"
     foreach ($cmdlet in 'Get-ADForest', 'Set-ADForest', 'Get-ADDomain', 'Get-ADUser', 'Set-ADUser', 'New-ADUser',
         'New-ADOrganizationalUnit', 'Get-ADOptionalFeature', 'Enable-ADOptionalFeature', 'Get-ADComputer', 'Move-ADObject',
         'Get-GPO', 'New-GPO', 'Set-GPRegistryValue', 'Get-GPInheritance', 'New-GPLink') {
         $global:PSDefaultParameterValues["${cmdlet}:Server"] = $server
     }
-    Write-LabLog "AD- und GPO-Aufrufe laufen gegen $server."
+    Write-LabLog "AD and GPO calls go to $server."
 }
 
 function Invoke-InstallPhase {
     Initialize-AdDefaultServer
     $secret = Get-InstallSecret
     $labUserPassword = ConvertTo-SecureString -String $secret.LabUserPassword -AsPlainText -Force
-    # Beide Schritte sind idempotent und werden bei transienten AD- bzw. Exchange-Fehlern als Ganzes wiederholt.
-    $labData = Invoke-WithRetry -Activity 'Lab-Verzeichnis (OUs, Benutzer)' -Attempts 4 -DelaySeconds 60 -ScriptBlock {
+    # Both steps are idempotent and are repeated as a whole on transient AD or Exchange errors.
+    $labData = Invoke-WithRetry -Activity 'Lab directory (OUs, users)' -Attempts 4 -DelaySeconds 60 -ScriptBlock {
         Initialize-LabDirectory -LabUserPassword $labUserPassword
     }
     Enable-AdRecycleBin
     Install-Exchange
     Connect-ExchangeSession
-    Invoke-WithRetry -Activity 'Exchange-Konfiguration' -Attempts 3 -DelaySeconds 60 -ScriptBlock {
+    Invoke-WithRetry -Activity 'Exchange configuration' -Attempts 3 -DelaySeconds 60 -ScriptBlock {
         Initialize-ExchangeConfiguration -Users $labData.Users
     }
     Initialize-LabRecipient -LabData $labData
@@ -996,7 +996,7 @@ function Invoke-InstallPhase {
 #endregion
 
 try {
-    Write-LabLog "Start (Domain $DomainName, oeffentliche Domain $PublicDomainName)."
+    Write-LabLog "Start (domain $DomainName, public domain $PublicDomainName)."
     switch ($Phase) {
         'Orchestrate' { Invoke-OrchestratePhase }
         'Install' {
@@ -1005,11 +1005,11 @@ try {
             Set-Content -Path $ResultFile -Value '0' -Encoding ASCII
         }
     }
-    Write-LabLog 'Ende ohne Fehler.'
+    Write-LabLog 'Finished without errors.'
     exit 0
 }
 catch {
-    Write-LabLog "FEHLER: $($_.Exception.Message)"
+    Write-LabLog "ERROR: $($_.Exception.Message)"
     Write-LabLog $_.ScriptStackTrace
     if ($Phase -eq 'Install') {
         Set-Content -Path $ResultFile -Value '1' -Encoding ASCII

@@ -1,52 +1,52 @@
-// Windows-11-Client (Grundsystem): Einstieg ins Lab und Arbeitsplatz fuer Outlook-Tests mit eigener Public IP fuer RDP.
-// Vorbereitung per Run Command (Sprachpaket, Microsoft 365 Apps, Remote Desktop Manager) laeuft parallel zum Aufbau des DC.
-// Windows 11 auf Azure braucht Multitenant Hosting Rights, daher licenseType Windows_Client.
+// Windows 11 client (base system): entry point to the lab and workstation for Outlook tests with its own public IP for RDP.
+// Preparation by Run Command (language pack, Microsoft 365 Apps, Remote Desktop Manager) runs in parallel to the DC build.
+// Windows 11 on Azure needs Multitenant Hosting Rights, therefore licenseType Windows_Client.
 
-@description('Azure-Region.')
+@description('Azure region.')
 param location string
 
-@description('Tags fuer alle Ressourcen.')
+@description('Tags for all resources.')
 param tags object
 
-@description('Name der VM-Ressource.')
+@description('Name of the VM resource.')
 param vmName string
 
-@description('Windows-Computername (max. 15 Zeichen).')
+@description('Windows computer name (max. 15 characters).')
 @maxLength(15)
 param computerName string
 
-@description('VM-Groesse.')
+@description('VM size.')
 param vmSize string
 
-@description('Subnet-ID.')
+@description('Subnet ID.')
 param subnetId string
 
-@description('Statische private IP des Clients.')
+@description('Static private IP of the client.')
 param privateIp string
 
-@description('ID der Public IP.')
+@description('ID of the public IP.')
 param publicIpId string
 
-@description('Lokaler Administrator.')
+@description('Local administrator.')
 param adminUsername string
 
-@description('Passwort des lokalen Administrators.')
+@description('Password of the local administrator.')
 @secure()
 param adminPassword string
 
-@description('SKU des Windows-11-Images (Publisher MicrosoftWindowsDesktop, Offer windows-11).')
+@description('SKU of the Windows 11 image (publisher MicrosoftWindowsDesktop, offer windows-11).')
 param imageSku string
 
-@description('Produkt-ID der Microsoft 365 Apps fuer das Office Deployment Tool.')
+@description('Product ID of Microsoft 365 Apps for the Office Deployment Tool.')
 param officeProductId string
 
-@description('Devolutions Remote Desktop Manager mit .NET Desktop Runtime, PowerShell 7 und RDM-Modul installieren.')
+@description('Install Devolutions Remote Desktop Manager with .NET Desktop Runtime, PowerShell 7 and the RDM module.')
 param installRemoteDesktopManager bool
 
-@description('winget-Paket-IDs, die maschinenweit installiert und taeglich aktualisiert werden.')
+@description('winget package IDs that are installed machine-wide and updated daily.')
 param wingetPackages array
 
-@description('Sprache der Lab-Daten (de, en): Sprachpaket, Formate, Office-Sprache.')
+@description('Language of the lab data (de, en): language pack, formats, Office language.')
 param labLanguage string
 
 resource nic 'Microsoft.Network/networkInterfaces@2025-05-01' = {
@@ -80,7 +80,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2025-04-01' = {
     hardwareProfile: {
       vmSize: vmSize
     }
-    // Multitenant Hosting Rights (z. B. Windows E3/E5 pro Benutzer) statt Windows-Lizenz ueber Azure.
+    // Multitenant Hosting Rights (e.g. Windows E3/E5 per user) instead of a Windows licence through Azure.
     licenseType: 'Windows_Client'
     securityProfile: {
       securityType: 'TrustedLaunch'
@@ -96,8 +96,8 @@ resource vm 'Microsoft.Compute/virtualMachines@2025-04-01' = {
       windowsConfiguration: {
         provisionVMAgent: true
         timeZone: 'W. Europe Standard Time'
-        // Clients aktualisieren sich selbst (anders als die Server). Neustarts verhindert die
-        // Nutzungszeit-Richtlinie aus Initialize-LabClient.ps1 tagsueber und waehrend des Aufbaus.
+        // Clients update themselves (unlike the servers). Restarts are prevented by the
+        // active hours policy from Initialize-LabClient.ps1 during the day and during the build.
         enableAutomaticUpdates: true
         patchSettings: {
           patchMode: 'AutomaticByOS'
@@ -149,7 +149,7 @@ resource prepareClient 'Microsoft.Compute/virtualMachines/runCommands@2025-04-01
     source: {
       script: loadTextContent('../../scripts/Initialize-LabClient.ps1')
     }
-    // Ein leerer Wert wuerde als Parameter ohne Argument uebergeben, daher WingetPackages nur bei Bedarf.
+    // An empty value would be passed as a parameter without an argument, so WingetPackages only when needed.
     parameters: concat([
       {
         name: 'Phase'
@@ -174,7 +174,7 @@ resource prepareClient 'Microsoft.Compute/virtualMachines/runCommands@2025-04-01
       }
     ])
     asyncExecution: false
-    // Sprachpaket bis 2 x 35 min, Office bis 60 min (eigene Zeitlimits im Skript), dazu RDM und winget.
+    // Language pack up to 2 x 35 min, Office up to 60 min (own time limits in the script), plus RDM and winget.
     timeoutInSeconds: 9900
     treatFailureAsDeploymentFailure: true
   }

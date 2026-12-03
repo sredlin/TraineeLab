@@ -1,50 +1,50 @@
-// Fileserver (Domaenenbeitritt): Warten auf den DC, Beitritt, Rollen, Gruppen, Berechtigungen, Freigaben,
-// Basisordner. Eigenes Modul, damit es erst nach DC-Aufbau und DNS-Umstellung des VNets startet.
+// File server (domain join): wait for the DC, join, roles, groups, permissions, shares,
+// home folders. Own module, so that it starts only after the DC build and the DNS switch of the VNet.
 
-@description('Azure-Region.')
+@description('Azure region.')
 param location string
 
-@description('Tags fuer alle Ressourcen.')
+@description('Tags for all resources.')
 param tags object
 
-@description('Name der bestehenden Fileserver-VM.')
+@description('Name of the existing file server VM.')
 param vmName string
 
-@description('Domain-Administrator (ohne Domain-Praefix).')
+@description('Domain administrator (without domain prefix).')
 param adminUsername string
 
-@description('Passwort des Domain-Administrators.')
+@description('Password of the domain administrator.')
 @secure()
 param adminPassword string
 
-@description('FQDN der AD-Domain.')
+@description('FQDN of the AD domain.')
 param domainName string
 
-@description('NetBIOS-Name der AD-Domain.')
+@description('NetBIOS name of the AD domain.')
 param netbiosName string
 
-@description('Oeffentliche Domain des Azubis.')
+@description('Public domain of the trainee.')
 param publicDomainName string
 
-@description('Name der Firmen-OU, z. B. LEARN-abc.')
+@description('Name of the company OU, e.g. LEARN-abc.')
 param companyOu string
 
-@description('Computername des ersten Domain Controllers (Ziel aller AD-Aufrufe).')
+@description('Computer name of the first domain controller (target of all AD calls).')
 param dcComputerName string
 
-@description('Private IP des ersten Domain Controllers.')
+@description('Private IP of the first domain controller.')
 param dcIp string
 
-@description('Private IP des Exchange-Servers.')
+@description('Private IP of the Exchange server.')
 param exchangeIp string
 
-@description('Dauergroesse der VM nach den Beispieldokumenten, leer = Groesse bleibt.')
+@description('Permanent size of the VM after the sample documents, empty = size stays.')
 param finalVmSize string = ''
 
-@description('Verkleinern erst nach fertigen Beispieldokumenten.')
+@description('Shrink only after the sample documents are done.')
 param waitForSampleDocuments bool = true
 
-@description('Sprache der Lab-Daten (de, en): Lab-Info.txt.')
+@description('Language of the lab data (de, en): Lab-Info.txt.')
 param labLanguage string
 
 resource vm 'Microsoft.Compute/virtualMachines@2025-04-01' existing = {
@@ -110,7 +110,7 @@ resource joinDomain 'Microsoft.Compute/virtualMachines/extensions@2025-04-01' = 
     autoUpgradeMinorVersion: true
     settings: {
       Name: domainName
-      // UPN-Format: NETBIOS\Benutzer scheitert von Rechnern ausserhalb der Domain.
+      // UPN format: NETBIOS\user fails from computers outside the domain.
       User: '${adminUsername}@${domainName}'
       Restart: 'true'
       Options: 3
@@ -124,8 +124,8 @@ resource joinDomain 'Microsoft.Compute/virtualMachines/extensions@2025-04-01' = 
   ]
 }
 
-// Die Extension startet die VM erst nach ihrer Erfolgsmeldung neu. Dieser Run Command darf vom Neustart
-// abgebrochen werden (kein Deployment-Fehler), damit Complete-FileServer sicher erst danach startet.
+// The extension restarts the VM only after its success message. This Run Command may be aborted by the restart
+// (no deployment error), so that Complete-FileServer surely starts only afterwards.
 resource waitJoinReboot 'Microsoft.Compute/virtualMachines/runCommands@2025-04-01' = {
   parent: vm
   name: 'Wait-DomainJoinReboot'
@@ -206,7 +206,7 @@ resource completeFileServer 'Microsoft.Compute/virtualMachines/runCommands@2025-
       }
     ]
     asyncExecution: false
-    // Beitritt bis 30 min, Lab-Benutzer aus der Exchange-Installation bis 90 min, dazu Rechte, Freigaben und Basisordner.
+    // Join up to 30 min, lab users from the Exchange installation up to 90 min, plus permissions, shares and home folders.
     timeoutInSeconds: 10800
     treatFailureAsDeploymentFailure: true
   }

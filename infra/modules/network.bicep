@@ -1,51 +1,51 @@
-// Netzwerk des Labs: NSG, VNet mit einem Subnet, Public IP fuer den Exchange-Server und optional fuer den Client.
+// Network of the lab: NSG, VNet with one subnet, public IP for the Exchange server and optionally for the client.
 
-@description('Azure-Region.')
+@description('Azure region.')
 param location string
 
-@description('Tags fuer alle Ressourcen.')
+@description('Tags for all resources.')
 param tags object
 
-@description('Name des virtuellen Netzwerks.')
+@description('Name of the virtual network.')
 param vnetName string
 
-@description('Adressraum des VNets.')
+@description('Address space of the VNet.')
 param addressPrefix string
 
-@description('Subnet-Definitionen. Identisch zur spaeteren DNS-Umstellung (modules/vnet-dns.bicep), damit NSG und Outbound-Einstellung erhalten bleiben.')
+@description('Subnet definitions. Identical to the later DNS switch (modules/vnet-dns.bicep), so that NSG and outbound setting are kept.')
 param subnets array
 
-@description('Name der Network Security Group.')
+@description('Name of the network security group.')
 param nsgName string
 
-@description('Private IP des Exchange-Servers (Ziel der eingehenden Regeln).')
+@description('Private IP of the Exchange server (target of the inbound rules).')
 param exchangePrivateIp string
 
-@description('Quelle fuer RDP (z. B. eigene oeffentliche IP/32).')
+@description('Source for RDP (e.g. your own public IP/32).')
 param allowedRdpSourcePrefix string
 
-@description('Quelle fuer HTTP und HTTPS zum Exchange-Server.')
+@description('Source for HTTP and HTTPS to the Exchange server.')
 param exchangePublishedSourcePrefix string
 
-@description('Quelle fuer SMTP zum Exchange-Server. Getrennt von HTTP/HTTPS, damit eingehende Mails aus dem Internet nicht auch ECP oeffentlich machen.')
+@description('Source for SMTP to the Exchange server. Separate from HTTP/HTTPS, so that inbound mail from the internet does not also make ECP public.')
 param smtpSourcePrefix string
 
-@description('Name der Public IP des Exchange-Servers.')
+@description('Name of the public IP of the Exchange server.')
 param publicIpName string
 
-@description('DNS-Label der Public IP (<label>.<region>.cloudapp.azure.com).')
+@description('DNS label of the public IP (<label>.<region>.cloudapp.azure.com).')
 param publicIpDnsLabel string
 
-@description('Windows-11-Client bereitstellen (eigene Public IP und RDP-Regel).')
+@description('Deploy the Windows 11 client (own public IP and RDP rule).')
 param deployClient bool
 
-@description('Private IP des Clients (Ziel der RDP-Regel).')
+@description('Private IP of the client (target of the RDP rule).')
 param clientPrivateIp string
 
-@description('Name der Public IP des Clients.')
+@description('Name of the public IP of the client.')
 param clientPublicIpName string
 
-@description('DNS-Label der Public IP des Clients.')
+@description('DNS label of the public IP of the client.')
 param clientPublicIpDnsLabel string
 
 var clientRules = deployClient ? [

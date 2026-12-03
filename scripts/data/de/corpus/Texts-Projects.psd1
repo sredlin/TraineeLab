@@ -1,4 +1,4 @@
-﻿# Texte rund um Kundenprojekte (siehe README.md)
+﻿# Texts around client projects (see README.md)
 @{
     RequestNote = @(
         @{ Voice = 'JDoe'; Text = 'Call mit {Ansprechpartner} ({KundeKurz}), {Datum}:

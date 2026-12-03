@@ -1,20 +1,20 @@
 <#
 .SYNOPSIS
-    Prueft ein bereitgestelltes Lab vollstaendig: Deployment, DNS-Delegation, VMs und Hintergrundarbeiten.
+    Checks a deployed lab completely: deployment, DNS delegation, VMs and background work.
 
 .DESCRIPTION
-    Liest Sprache und Optionen aus dem letzten Lab-Deployment der Ressourcengruppe und prueft:
-      - alle Deployments und Run Commands erfolgreich
-      - Delegation der oeffentlichen DNS-Zone in der Parent-Zone
-      - Groesse des Fileservers nach der automatischen Verkleinerung
-      - je VM die Rollenpruefung aus tools/LabChecks (per az vm run-command invoke): DC, Exchange, Fileserver,
-        Client, jeweils mit Suche nach WARNUNG/FEHLER in allen Logs unter C:\ExchangeLab\Logs
+    Reads language and options from the last lab deployment of the resource group and checks:
+      - all deployments and Run Commands succeeded
+      - delegation of the public DNS zone in the parent zone
+      - size of the file server after the automatic shrinking
+      - per VM the role check from tools/LabChecks (by az vm run-command invoke): DC, Exchange, file server,
+        client, each with a search for WARNING/ERROR in all logs under C:\ExchangeLab\Logs
 
-    Jede Pruefung ist OK, FAIL oder PENDING (Hintergrundarbeit laeuft noch: Update-Lauf, Beispieldaten,
-    Verkleinerung). Mit -Wait wiederholt das Werkzeug die Pruefung, bis nichts mehr PENDING ist.
+    Every check is OK, FAIL or PENDING (background work still running: update run, sample data,
+    shrinking). With -Wait the tool repeats the check until nothing is PENDING any more.
 
-    Exit-Code: 0 = alles OK (Abnahme bestanden), 1 = mindestens ein FAIL, 2 = noch PENDING.
-    Braucht die Azure CLI mit Anmeldung (az login) und Leserechte plus Run Command auf der Ressourcengruppe.
+    Exit code: 0 = everything OK (acceptance passed), 1 = at least one FAIL, 2 = still PENDING.
+    Needs the Azure CLI with sign-in (az login) and read rights plus Run Command on the resource group.
 
 .EXAMPLE
     ./tools/Test-LabDeployment.ps1 -ResourceGroup rg-exlab-abc
@@ -29,7 +29,7 @@ param(
 
     [string] $Subscription = '',
 
-    # Wiederholen, bis keine Pruefung mehr PENDING ist (oder WaitMinutes abgelaufen sind).
+    # Repeat until no check is PENDING any more (or WaitMinutes have passed).
     [switch] $Wait,
 
     [int] $WaitMinutes = 360,
@@ -41,16 +41,16 @@ $ErrorActionPreference = 'Stop'
 $checkDir = Join-Path $PSScriptRoot 'LabChecks'
 
 function Invoke-Az {
-    # Azure CLI mit JSON-Ausgabe; wirft bei Exit-Code ungleich 0.
+    # Azure CLI with JSON output; throws on an exit code other than 0.
     param([Parameter(Mandatory)][string[]] $Arguments)
     $all = $Arguments + @('-o', 'json')
     if ($Subscription) { $all += @('--subscription', $Subscription) }
-    # Hinweise der Azure CLI auf stderr verwerfen; unter Windows PowerShell 5.1 waeren sie sonst Fehler.
+    # Discard notices of the Azure CLI on stderr; under Windows PowerShell 5.1 they would otherwise be errors.
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try { $output = & az @all 2>$null }
     finally { $ErrorActionPreference = $previous }
-    if ($LASTEXITCODE -ne 0) { throw "az $($Arguments -join ' ') endete mit $LASTEXITCODE." }
+    if ($LASTEXITCODE -ne 0) { throw "az $($Arguments -join ' ') exited with $LASTEXITCODE." }
     if ($output) { ($output -join "`n") | ConvertFrom-Json } else { $null }
 }
 
@@ -60,7 +60,7 @@ function ConvertTo-CheckResult {
 }
 
 function ConvertTo-PsLiteral {
-    # Hashtable mit Zeichenketten, Zahlen und Wahrheitswerten als PowerShell-Quelltext fuer das Pruefskript.
+    # Hashtable with strings, numbers and booleans as PowerShell source code for the check script.
     param([Parameter(Mandatory)][hashtable] $Value)
     $pairs = foreach ($key in $Value.Keys | Sort-Object) {
         $item = $Value[$key]
@@ -73,9 +73,9 @@ function ConvertTo-PsLiteral {
 }
 
 function Get-LabDomain {
-    # AD-Domain wie im Template: aus dem DC-Modul desselben Deployments (gleiche correlationId, steht ab dessen Start
-    # fest; ein Modul eines frueheren Labs in der Gruppe zaehlt nicht), sonst aus der Ausgabe adDomain des fertigen
-    # Deployments. Leer, solange beides fehlt.
+    # AD domain as in the template: from the DC module of the same deployment (same correlationId, fixed from its
+    # start; a module of an earlier lab in the group does not count), otherwise from the output adDomain of the finished
+    # deployment. Empty as long as both are missing.
     param([Parameter(Mandatory)] $Main, [object[]] $Deployments)
     $dcModule = @($Deployments | Where-Object { $_.name -eq 'domain-controller' -and $_.properties.correlationId -eq $Main.properties.correlationId }) | Select-Object -First 1
     if ($dcModule) { return "$($dcModule.properties.parameters.domainName.value)" }
@@ -85,12 +85,12 @@ function Get-LabDomain {
 function Get-LabContext {
     $deployments = @(Invoke-Az -Arguments @('deployment', 'group', 'list', '-g', $ResourceGroup))
     $main = $deployments | Where-Object { $_.properties.parameters.trainee } | Sort-Object { [datetime]$_.properties.timestamp } -Descending | Select-Object -First 1
-    if (-not $main) { throw "Kein Lab-Deployment (Parameter trainee) in $ResourceGroup gefunden." }
+    if (-not $main) { throw "No lab deployment (parameter trainee) found in $ResourceGroup." }
     $p = $main.properties.parameters
     $trainee = "$($p.trainee.value)".ToLowerInvariant()
     $vmSize = "$($p.fileServerVmSize.value)"
     $finalSize = "$($p.fileServerFinalVmSize.value)"
-    # Wie in main.bicep: keine Verkleinerung bei gleicher Groesse oder wenn schon eine B-Serie bereitgestellt wird.
+    # As in main.bicep: no shrinking with the same size or if a B-series size is already deployed.
     $resizeTo = if ($finalSize -eq $vmSize -or $vmSize.StartsWith('Standard_B')) { '' } else { $finalSize }
     $domain = Get-LabDomain -Main $main -Deployments $deployments
     [pscustomobject]@{
@@ -106,12 +106,12 @@ function Get-LabContext {
         Client               = [bool]$p.deployClient.value
         FileServer           = [bool]$p.deployFileServer.value
         RemoteDesktopManager = [bool]$p.clientRemoteDesktopManager.value
-        # Als Zeichenkette: Das Pruefskript bekommt nur einfache Werte (ConvertTo-PsLiteral).
+        # As a string: the check script gets only simple values (ConvertTo-PsLiteral).
         WingetPackages       = (@($p.clientWingetPackages.value) | Where-Object { $_ }) -join ','
         LetsEncrypt          = [bool]$p.enableLetsEncrypt.value
         FileServerPercent    = [int]$p.fileServerDataPercent.value
         FileServerResizeTo   = $resizeTo
-        # Ersatz, wenn der Cluster die Dauergroesse nicht anbietet (siehe Resize-FileServer.ps1).
+        # Fallback if the cluster does not offer the permanent size (see Resize-FileServer.ps1).
         FileServerFallback   = $vmSize -replace '^(Standard_[A-Za-z]+)\d+', '${1}2'
     }
 }
@@ -124,7 +124,7 @@ function Get-AzureResult {
     $results += ConvertTo-CheckResult 'Azure' 'deployment' $(if ($main.properties.provisioningState -eq 'Succeeded') { 'OK' } else { 'FAIL' }) "$($main.name): $($main.properties.provisioningState)"
     $mainNames = @($Lab.Deployments | Where-Object { $_.properties.parameters.trainee } | ForEach-Object name)
     $failed = @($Lab.Deployments | Where-Object { $mainNames -notcontains $_.name -and $_.properties.provisioningState -ne 'Succeeded' })
-    $results += ConvertTo-CheckResult 'Azure' 'modules' $(if ($failed) { 'FAIL' } else { 'OK' }) $(if ($failed) { ($failed | ForEach-Object { "$($_.name): $($_.properties.provisioningState)" }) -join '; ' } else { "$(@($Lab.Deployments).Count - $mainNames.Count) Module ok" })
+    $results += ConvertTo-CheckResult 'Azure' 'modules' $(if ($failed) { 'FAIL' } else { 'OK' }) $(if ($failed) { ($failed | ForEach-Object { "$($_.name): $($_.properties.provisioningState)" }) -join '; ' } else { "$(@($Lab.Deployments).Count - $mainNames.Count) modules ok" })
 
     try {
         $zone = Invoke-Az -Arguments @('network', 'dns', 'zone', 'show', '-g', $ResourceGroup, '-n', $Lab.Public)
@@ -140,16 +140,16 @@ function Get-AzureResult {
 
     foreach ($vm in @(Invoke-Az -Arguments @('vm', 'list', '-d', '-g', $ResourceGroup))) {
         $runCommands = @(Invoke-Az -Arguments @('vm', 'run-command', 'list', '-g', $ResourceGroup, '--vm-name', $vm.name))
-        # Wait-DomainJoinReboot darf vom Neustart abgebrochen werden (treatFailureAsDeploymentFailure false).
+        # Wait-DomainJoinReboot may be aborted by the restart (treatFailureAsDeploymentFailure false).
         $bad = @($runCommands | Where-Object { $_.provisioningState -ne 'Succeeded' -and $_.name -ne 'Wait-DomainJoinReboot' })
         $results += ConvertTo-CheckResult $vm.name 'runcommands' $(if ($bad) { 'FAIL' } else { 'OK' }) $(if ($bad) { ($bad | ForEach-Object { "$($_.name): $($_.provisioningState)" }) -join '; ' } else { "$($runCommands.Count) Run Commands ok" })
         if ($vm.powerState -ne 'VM running') {
-            $results += ConvertTo-CheckResult $vm.name 'power' 'PENDING' "$($vm.powerState) (Pruefung auf der VM erst nach dem Start)"
+            $results += ConvertTo-CheckResult $vm.name 'power' 'PENDING' "$($vm.powerState) (check on the VM only after the start)"
         }
         if ($vm.name -eq "vm-$($Lab.Trainee)-fs01" -and $Lab.FileServerResizeTo) {
             $size = $vm.hardwareProfile.vmSize
             $state = if ($size -eq $Lab.FileServerResizeTo -or $size -eq $Lab.FileServerFallback) { 'OK' } else { 'PENDING' }
-            $results += ConvertTo-CheckResult $vm.name 'size' $state "$size (Ziel $($Lab.FileServerResizeTo), Ersatz $($Lab.FileServerFallback))"
+            $results += ConvertTo-CheckResult $vm.name 'size' $state "$size (target $($Lab.FileServerResizeTo), fallback $($Lab.FileServerFallback))"
         }
     }
     $results
@@ -184,7 +184,7 @@ function Get-VmTarget {
 }
 
 function Get-VmResult {
-    # Rollenpruefungen parallel auf allen laufenden VMs (az vm run-command invoke, Ausgabe CHECK|id|state|detail).
+    # Role checks in parallel on all running VMs (az vm run-command invoke, output CHECK|id|state|detail).
     param([Parameter(Mandatory)][object[]] $Targets, [string[]] $RunningVms)
     $jobs = foreach ($target in $Targets | Where-Object { $RunningVms -contains $_.Vm }) {
         $file = Join-Path ([IO.Path]::GetTempPath()) ('LabCheck-{0}-{1}.ps1' -f $target.Vm, [guid]::NewGuid().ToString('N'))
@@ -203,8 +203,8 @@ function Get-VmResult {
         Remove-Item -Path $job.File -Force -ErrorAction SilentlyContinue
         $lines = @($result.Output | ForEach-Object { $_ -split "`n" } | Where-Object { $_ -like 'CHECK|*' })
         if ($result.ExitCode -ne 0 -or -not $lines) {
-            # VM startet gerade neu (Update-Lauf) oder Run Command belegt: beim naechsten Durchlauf erneut.
-            ConvertTo-CheckResult $job.Vm 'checks' 'PENDING' ("Pruefung nicht ausfuehrbar: {0}" -f (($result.Output | Select-Object -Last 2) -join ' '))
+            # VM is restarting (update run) or a Run Command is busy: again in the next pass.
+            ConvertTo-CheckResult $job.Vm 'checks' 'PENDING' ("check not executable: {0}" -f (($result.Output | Select-Object -Last 2) -join ' '))
             continue
         }
         foreach ($line in $lines) {
@@ -215,7 +215,7 @@ function Get-VmResult {
 }
 
 $lab = Get-LabContext
-Write-Output ('Lab {0} ({1}), Deployment {2}, Sprache {3}, DC02 {4}, Client {5}, Fileserver {6}' -f $lab.Trainee, $ResourceGroup, $lab.Deployment.name, $lab.Language, $lab.SecondDc, $lab.Client, $lab.FileServer)
+Write-Output ('Lab {0} ({1}), deployment {2}, language {3}, DC02 {4}, client {5}, file server {6}' -f $lab.Trainee, $ResourceGroup, $lab.Deployment.name, $lab.Language, $lab.SecondDc, $lab.Client, $lab.FileServer)
 $deadline = (Get-Date).AddMinutes($WaitMinutes)
 
 while ($true) {
@@ -223,27 +223,27 @@ while ($true) {
     $running = @(Invoke-Az -Arguments @('vm', 'list', '-d', '-g', $ResourceGroup) | Where-Object { $_.powerState -eq 'VM running' } | ForEach-Object name)
     $results = $azure
     if ($lab.Domain) {
-        # Ziele je Durchlauf neu: der Kontext (Domain, Deployment) kann sich seit dem Start geaendert haben.
+        # Targets anew in every pass: the context (domain, deployment) may have changed since the start.
         $results += @(Get-VmResult -Targets @(Get-VmTarget -Lab $lab) -RunningVms $running)
     }
     else {
-        $results += ConvertTo-CheckResult 'Azure' 'domain' 'PENDING' 'AD-Domain noch unbekannt: DC-Modul nicht gestartet'
+        $results += ConvertTo-CheckResult 'Azure' 'domain' 'PENDING' 'AD domain still unknown: DC module not started'
     }
     Write-Output ''
-    Write-Output ('Stand {0:yyyy-MM-dd HH:mm}' -f (Get-Date))
+    Write-Output ('As of {0:yyyy-MM-dd HH:mm}' -f (Get-Date))
     $results | Sort-Object Target, Id | Format-Table -Property State, Target, Id, Detail -AutoSize -Wrap | Out-String -Width 220 | Write-Output
 
     $fail = @($results | Where-Object State -EQ 'FAIL').Count
     $pending = @($results | Where-Object State -EQ 'PENDING').Count
     Write-Output ('{0} OK, {1} FAIL, {2} PENDING' -f @($results | Where-Object State -EQ 'OK').Count, $fail, $pending)
     if (-not $Wait -or -not $pending -or (Get-Date) -gt $deadline) { break }
-    Write-Output "Naechste Pruefung in $IntervalMinutes Minuten (laengstens bis $('{0:HH:mm}' -f $deadline))."
+    Write-Output "Next check in $IntervalMinutes minutes (at the latest until $('{0:HH:mm}' -f $deadline))."
     Start-Sleep -Seconds ($IntervalMinutes * 60)
-    # Deployments koennen sich zwischenzeitlich aendern (z. B. erneuter Lauf).
+    # Deployments may change in the meantime (e.g. a repeated run).
     $lab = Get-LabContext
 }
 
 if ($fail) { exit 1 }
 if ($pending) { exit 2 }
-Write-Output 'Abnahme bestanden: alle Pruefungen OK.'
+Write-Output 'Acceptance passed: all checks OK.'
 exit 0

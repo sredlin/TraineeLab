@@ -1,10 +1,10 @@
-# Gemeinsame Funktionen der Lab-Pruefskripte (tools/LabChecks). Test-LabDeployment.ps1 setzt davor $Lab
-# (Sprache, Domains, Optionen) und haengt das Rollenskript an; das Ganze laeuft per Run Command als SYSTEM
-# unter Windows PowerShell 5.1. Ausgabe je Pruefung eine Zeile: CHECK|<id>|OK|FAIL|PENDING|<detail>
-#   OK      = erfuellt
-#   FAIL    = Fehler, die Abnahme ist nicht bestanden
-#   PENDING = Hintergrundarbeit laeuft noch (Update-Lauf, Beispieldaten, Verkleinerung)
-# Nur ASCII-Zeichen (Run Command liest UTF-8 ohne BOM als ANSI).
+# Shared functions of the lab check scripts (tools/LabChecks). Test-LabDeployment.ps1 puts $Lab in front
+# (language, domains, options) and appends the role script; the whole runs by Run Command as SYSTEM
+# under Windows PowerShell 5.1. Output one line per check: CHECK|<id>|OK|FAIL|PENDING|<detail>
+#   OK      = met
+#   FAIL    = error, the acceptance has not passed
+#   PENDING = background work still running (update run, sample data, shrinking)
+# ASCII characters only (Run Command reads UTF-8 without BOM as ANSI).
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -19,8 +19,8 @@ function Write-Check {
 }
 
 function Invoke-Check {
-    # Die Pruefung liefert @(Status, Detail). Ein Fehler darin ergibt FAIL, die weiteren Pruefungen laufen weiter.
-    # PendingReason: Hintergrundarbeit laeuft (z. B. Update-Lauf mit gestoppten Diensten), ein FAIL zaehlt dann als PENDING.
+    # The check returns @(state, detail). An error in it gives FAIL, the other checks continue.
+    # PendingReason: background work is running (e.g. update run with stopped services), a FAIL then counts as PENDING.
     param([Parameter(Mandatory)][string] $Id, [Parameter(Mandatory)][scriptblock] $ScriptBlock, [string] $PendingReason = '')
     try {
         $result = @(& $ScriptBlock)
@@ -44,20 +44,22 @@ function Test-RebootPending {
 }
 
 function Invoke-CommonCheck {
-    # Pruefungen fuer jede Lab-VM: Logs ohne WARNUNG/FEHLER, Gebietsschema, optional Update-Lauf und Lab-Info.
+    # Checks for every lab VM: logs without WARNING/ERROR, locale, optionally update run and Lab-Info.
     param([switch] $UpdateRun, [switch] $LabInfo)
 
     Invoke-Check 'logs' {
+        # Only lines written by the lab scripts: timestamp, optional [phase], then the marker. Logs of MSI, Burn
+        # or Exchange setup in the same folder contain WARNING:/ERROR: of their own.
         $hits = @(Get-ChildItem -Path (Join-Path $LabRoot 'Logs') -Filter '*.log' -ErrorAction SilentlyContinue |
-                Select-String -Pattern '(WARNUNG|FEHLER):' -CaseSensitive)
-        if (-not $hits) { return 'OK', 'keine WARNUNG/FEHLER' }
+                Select-String -Pattern '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (\[[^\]]*\] )?(WARNING|ERROR): ' -CaseSensitive)
+        if (-not $hits) { return 'OK', 'no WARNING/ERROR' }
         $first = @($hits | Select-Object -First 2 | ForEach-Object { '{0}:{1} {2}' -f $_.Filename, $_.LineNumber, $_.Line.Trim() })
-        'FAIL', ('{0} Treffer: {1}' -f $hits.Count, ($first -join ' || '))
+        'FAIL', ('{0} hits: {1}' -f $hits.Count, ($first -join ' || '))
     }
 
     Invoke-Check 'culture' {
         $culture = (Get-Culture).Name
-        if ($culture -eq $Cultures[$Lab.Language]) { 'OK', $culture } else { 'FAIL', "Gebietsschema $culture statt $($Cultures[$Lab.Language])" }
+        if ($culture -eq $Cultures[$Lab.Language]) { 'OK', $culture } else { 'FAIL', "locale $culture instead of $($Cultures[$Lab.Language])" }
     }
 
     if ($UpdateRun) {
@@ -66,22 +68,22 @@ function Invoke-CommonCheck {
             $task = Get-ScheduledTask -TaskName 'ExchangeLab-InitialUpdates' -ErrorAction SilentlyContinue
             if ($task) {
                 $count = if (Test-Path -Path $runs) { (Get-Content -Path $runs -Raw).Trim() } else { 0 }
-                return 'PENDING', "Update-Lauf noch nicht fertig (Durchlauf $count, Task $($task.State))"
+                return 'PENDING', "update run not finished yet (run $count, task $($task.State))"
             }
-            if (-not (Test-Path -Path $runs)) { return 'FAIL', 'kein Update-Lauf (update-runs.txt und Task fehlen)' }
-            if (Test-RebootPending) { return 'PENDING', 'Update-Lauf fertig, Neustart steht aus' }
+            if (-not (Test-Path -Path $runs)) { return 'FAIL', 'no update run (update-runs.txt and task missing)' }
+            if (Test-RebootPending) { return 'PENDING', 'update run finished, restart pending' }
             $last = Get-Content -Path (Join-Path $LabRoot 'Logs\Update-LabServer.log') -Tail 1 -ErrorAction SilentlyContinue
-            'OK', "fertig: $last"
+            'OK', "done: $last"
         }
     }
 
     if ($LabInfo) {
         Invoke-Check 'labinfo' {
             $path = Join-Path $env:PUBLIC 'Desktop\Lab-Info.txt'
-            if (-not (Test-Path -Path $path)) { return 'FAIL', 'Lab-Info.txt fehlt' }
+            if (-not (Test-Path -Path $path)) { return 'FAIL', 'Lab-Info.txt missing' }
             $text = Get-Content -Path $path -Raw
-            if ($text -match '\{\d+[^}]*\}') { return 'FAIL', "offener Platzhalter: $($Matches[0])" }
-            'OK', ('{0} Zeilen' -f @(Get-Content -Path $path).Count)
+            if ($text -match '\{\d+[^}]*\}') { return 'FAIL', "open placeholder: $($Matches[0])" }
+            'OK', ('{0} lines' -f @(Get-Content -Path $path).Count)
         }
     }
 }

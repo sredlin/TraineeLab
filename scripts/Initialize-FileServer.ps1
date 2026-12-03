@@ -1,49 +1,49 @@
 <#
 .SYNOPSIS
-    Richtet den Fileserver des Labs ein (Freigaben, AGDLP-Berechtigungen, Basisordner, Altlasten).
+    Sets up the file server of the lab (shares, AGDLP permissions, home folders, legacy issues).
 
 .DESCRIPTION
-    Phase 'Prepare' (Azure Managed Run Command als LocalSystem, vor dem Domaenenbeitritt, parallel zum DC-Aufbau):
-      - legt FileServer.psd1 und LabUsers.psd1 unter C:\ExchangeLab\Scripts ab (auch fuer den Generator)
-      - Datendisk F: (NTFS, Label Daten)
-      - deutsche Regionaleinstellungen
-      - Ordnergeruest unter F:\Shares, zunaechst nur fuer Administratoren und SYSTEM
-      Keine Rolleninstallation: Die Windows-Wartung nach dem ersten Start merkt nach 12-16 Minuten einen
-      Neustart vor (im Testdeployment nachgewiesen), das passiert erst nach dem Neustart des Beitritts.
+    Phase 'Prepare' (Azure Managed Run Command as LocalSystem, before the domain join, in parallel to the DC setup):
+      - stores FileServer.psd1 and LabUsers.psd1 in C:\ExchangeLab\Scripts (also for the generator)
+      - data disk F: (NTFS, label from FileServer.psd1)
+      - regional settings of the lab language (locale, German keyboard)
+      - folder structure under F:\Shares, at first only for administrators and SYSTEM
+      No role installation: Windows servicing after the first start schedules a restart after 12-16 minutes
+      (shown in a test deployment), which happens only after the restart of the join.
 
-    Phase 'Complete' (Run Command nach dem Domaenenbeitritt):
-      - wartet auf Domaenenbeitritt
-      - Rollen Dateiserver und Ressourcen-Manager fuer Dateiserver (FSRM), RSAT fuer AD, DNS und FSRM
-      - Firewall-Gruppe Datei- und Druckerfreigabe (per Resource-ID, unabhaengig von der Sprache)
-      - wartet auf die Lab-Benutzer (legt die Exchange-Installation an)
-      - eigener PTR-Record, falls die Exchange-Installation vor dem Beitritt fertig war
-      - globale Gruppen GG-* mit Mitgliedern und domaenenlokale Gruppen DL-FS-<Bereich>-M/-R (AGDLP)
-      - NTFS-Berechtigungen per SID, SMB-Freigaben mit zugriffsbasierter Aufzaehlung (ABE)
-      - Basisordner Home\<Benutzer> mit Besitzer und AD-Attributen HomeDrive/HomeDirectory
-      - absichtliche Altlasten aus FileServer.psd1 (Kapitel 8 der Uebungen)
-      - einmaliger Update-Task (Update-LabServer.ps1) und Lab-Info.txt auf dem oeffentlichen Desktop
-      - optional Task TraineeLab-FileServerResize: verkleinert die VM nach Beispieldokumenten und Updates
-        auf FinalVmSize (Resize-FileServer.ps1, verwaltete Identitaet der VM)
+    Phase 'Complete' (Run Command after the domain join):
+      - waits for the domain join
+      - roles File Server and File Server Resource Manager (FSRM), RSAT for AD, DNS and FSRM
+      - firewall group File and Printer Sharing (by resource ID, independent of the language)
+      - waits for the lab users (created by the Exchange installation)
+      - own PTR record, in case the Exchange installation finished before the join
+      - global groups GG-* with members and domain local groups DL-FS-<area>-M/-R (AGDLP)
+      - NTFS permissions by SID, SMB shares with access-based enumeration (ABE)
+      - home folders Home\<user> with owner and the AD attributes HomeDrive/HomeDirectory
+      - deliberate legacy issues from FileServer.psd1 (chapter 8 of the exercises)
+      - one-time update task (Update-LabServer.ps1) and Lab-Info.txt on the public desktop
+      - optional task TraineeLab-FileServerResize: shrinks the VM after the sample documents and updates
+        to FinalVmSize (Resize-FileServer.ps1, managed identity of the VM)
 
-    Das Skript ist idempotent und enthaelt bewusst nur ASCII-Zeichen (Windows PowerShell 5.1).
+    The script is idempotent and deliberately contains only ASCII characters (Windows PowerShell 5.1).
 #>
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'AdminPasswordB64', Justification = 'Run Command uebergibt Parameter nur als String; Wert ist Base64 und kommt aus protectedParameters.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'Passwort kommt als protectedParameter und wird nur lokal fuer AD-Aufrufe verwendet.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingUsernameAndPasswordParams', '', Justification = 'Run Command kann keine PSCredential uebergeben.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'AdminPasswordB64', Justification = 'Run Command passes parameters only as strings; the value is Base64 and comes from protectedParameters.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'The password comes as a protectedParameter and is used only locally for AD calls.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingUsernameAndPasswordParams', '', Justification = 'Run Command cannot pass a PSCredential.')]
 [CmdletBinding()]
 param(
     [ValidateSet('Prepare', 'Complete')]
     [string] $Phase = 'Prepare',
 
-    # Sprache der Lab-Daten: Gebietsschema der VM (de = de-DE, en = en-GB mit deutscher Tastatur) und Lab-Info.
+    # Language of the lab data: locale of the VM (de = de-DE, en = en-GB with German keyboard) and Lab-Info.
     [ValidateSet('de', 'en')]
     [string] $LabLanguage = 'de',
 
-    # Nur Phase 'Prepare':
+    # Phase 'Prepare' only:
     [string] $LabUsersB64,
     [string] $FileServerB64,
 
-    # Nur Phase 'Complete':
+    # Phase 'Complete' only:
     [string] $DomainName,
     [string] $NetbiosName,
     [string] $AdminUser,
@@ -52,7 +52,7 @@ param(
     [string] $CompanyOu,
     [string] $UpdateScriptB64,
 
-    # Optional: Dauergroesse der VM nach den Beispieldokumenten (leer = Groesse bleibt).
+    # Optional: permanent size of the VM after the sample documents (empty = size stays).
     [string] $FinalVmSize = '',
     [string] $ResizeScriptB64 = '',
     [string] $WaitForSampleDocuments = 'true',
@@ -74,7 +74,7 @@ $CompleteMarker = Join-Path $LabRoot 'fs-complete.done'
 $UpdateTaskName = 'ExchangeLab-InitialUpdates'
 $ResizeTaskName = 'TraineeLab-FileServerResize'
 
-# Well-known SIDs (sprachunabhaengig).
+# Well-known SIDs (independent of the language).
 $SidAdministrators = 'S-1-5-32-544'
 $SidSystem = 'S-1-5-18'
 $SidEveryone = 'S-1-1-0'
@@ -92,30 +92,30 @@ function Write-LabLog {
 
 function ConvertFrom-Base64String {
     param([Parameter(Mandatory)][string] $Value)
-    # loadFileAsBase64 liefert die Datei samt BOM, das Zeichen U+FEFF darf nicht im Inhalt landen.
+    # loadFileAsBase64 returns the file including the BOM, the character U+FEFF must not end up in the content.
     [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Value)).TrimStart([char]0xFEFF)
 }
 
 function Invoke-NativeCommand {
-    # Externes Programm mit Ausgabe und Exit-Code. Windows PowerShell 5.1 wirft bei "2>&1" unter ErrorActionPreference
-    # Stop schon die erste stderr-Zeile als Fehler, bevor der Exit-Code pruefbar ist (Testdeployment 2026-11-26).
+    # External program with output and exit code. Windows PowerShell 5.1 with "2>&1" under ErrorActionPreference
+    # Stop throws the first stderr line as an error before the exit code can be checked (test deployment 2026-11-26).
     param(
         [Parameter(Mandatory)][string] $FilePath,
         [string[]] $ArgumentList = @(),
         [int[]] $SuccessExitCodes = @(0),
         [switch] $NoThrow
     )
-    $null = Get-Command -Name $FilePath -CommandType Application -ErrorAction Stop  # sonst bliebe ein alter Exit-Code stehen
+    $null = Get-Command -Name $FilePath -CommandType Application -ErrorAction Stop  # otherwise an old exit code would remain
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try { $raw = @(& $FilePath @ArgumentList 2>&1) }
     finally { $ErrorActionPreference = $previousPreference }
     $exitCode = $LASTEXITCODE
     $output = @($raw | ForEach-Object { "$_" })
-    # stdout allein (z. B. Zusammenfassungen): Die Reihenfolge gegenueber stderr ist bei 2>&1 nicht garantiert.
+    # stdout only (e.g. summaries): the order relative to stderr is not guaranteed with 2>&1.
     $stdOut = @($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
     if ($SuccessExitCodes -notcontains $exitCode -and -not $NoThrow) {
-        throw ('{0} endete mit Exit-Code {1}: {2}' -f (Split-Path -Path $FilePath -Leaf), $exitCode, (($output | Select-Object -Last 5) -join ' '))
+        throw ('{0} exited with exit code {1}: {2}' -f (Split-Path -Path $FilePath -Leaf), $exitCode, (($output | Select-Object -Last 5) -join ' '))
     }
     [pscustomobject]@{ ExitCode = $exitCode; Output = $output; StdOut = $stdOut }
 }
@@ -132,7 +132,7 @@ function Invoke-WithRetry {
             return & $ScriptBlock
         }
         catch {
-            Write-LabLog "$Activity - Versuch $i/$Attempts fehlgeschlagen: $($_.Exception.Message)"
+            Write-LabLog "$Activity - attempt $i/$Attempts failed: $($_.Exception.Message)"
             if ($i -eq $Attempts) { throw }
             Start-Sleep -Seconds $DelaySeconds
         }
@@ -141,17 +141,17 @@ function Invoke-WithRetry {
 
 function Write-Utf8File {
     param([Parameter(Mandatory)][string] $Path, [Parameter(Mandatory)][string] $Content)
-    # Mit BOM, damit Windows PowerShell 5.1 Umlaute korrekt liest.
+    # With BOM, so that Windows PowerShell 5.1 reads umlauts correctly.
     [IO.File]::WriteAllText($Path, $Content, (New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $true))
 }
 
 function Invoke-IcaclsCommand {
-    # Exit 1332 (ERROR_NONE_MAPPED): Die SID einer eben auf DC01 angelegten Gruppe ist auf dem DC, den der
-    # Fileserver fragt (z. B. DC02), noch nicht repliziert. Dann warten und wiederholen (Testdeployment 2026-11-26).
-    # AllowFileErrors: Bei /T /C (Besitz rekursiv) sind Fehler einzelner Dateien hinnehmbar, z. B. weil der Generator
-    # parallel Dateien umbenennt; sie werden protokolliert. Mit /C endet icacls dann trotzdem mit Exit 0, nur die
-    # Zusammenfassung nennt die Fehler (zweite Zahl, in jeder Sprache). Ohne /C sprachneutral am Exit-Code
-    # (2/3 Datei/Pfad fehlt, 5 Zugriff verweigert, 32 Datei in Verwendung).
+    # Exit 1332 (ERROR_NONE_MAPPED): the SID of a group just created on DC01 has not yet replicated to the DC the
+    # file server asks (e.g. DC02). Then wait and repeat (test deployment 2026-11-26).
+    # AllowFileErrors: with /T /C (recursive ownership) errors on single files are acceptable, e.g. because the generator
+    # renames files in parallel; they are logged. With /C icacls still ends with exit 0, only the
+    # summary names the errors (second number, in every language). Without /C language-neutral by the exit code
+    # (2/3 file/path missing, 5 access denied, 32 file in use).
     param([Parameter(Mandatory)][string[]] $Arguments, [switch] $AllowFileErrors)
     for ($attempt = 1; ; $attempt++) {
         $result = Invoke-NativeCommand -FilePath 'icacls.exe' -ArgumentList $Arguments -NoThrow
@@ -159,7 +159,7 @@ function Invoke-IcaclsCommand {
             $summaryLine = "$($result.StdOut | Select-Object -Last 1)"
             $summary = [regex]::Matches($summaryLine, '\d+')
             if ($AllowFileErrors -and $summary.Count -ge 2 -and [int]$summary[1].Value -gt 0) {
-                Write-LabLog "icacls $($Arguments[0]): $($summary[1].Value) Datei(en) nicht bearbeitet ($summaryLine)."
+                Write-LabLog "icacls $($Arguments[0]): $($summary[1].Value) file(s) not processed ($summaryLine)."
             }
             return
         }
@@ -167,13 +167,13 @@ function Invoke-IcaclsCommand {
         $unmapped = $result.ExitCode -eq 1332 -or $text -match 'No mapping between account names'
         $fileErrors = @(2, 3, 5, 32) -contains $result.ExitCode -or $text -match 'Failed processing [1-9]'
         if (-not $unmapped -and $AllowFileErrors -and $fileErrors) {
-            Write-LabLog "icacls $($Arguments[0]): einzelne Dateien nicht bearbeitet ($(($result.Output | Select-Object -Last 1)))."
+            Write-LabLog "icacls $($Arguments[0]): some files not processed ($(($result.Output | Select-Object -Last 1)))."
             return
         }
         if (-not $unmapped -or $attempt -ge 20) {
-            throw "icacls $($Arguments -join ' ') endete mit $($result.ExitCode): $text"
+            throw "icacls $($Arguments -join ' ') exited with $($result.ExitCode): $text"
         }
-        Write-LabLog "SID noch nicht aufloesbar (Replikation), neuer Versuch in 15 Sekunden ($attempt/20)."
+        Write-LabLog "SID not resolvable yet (replication), next attempt in 15 seconds ($attempt/20)."
         Start-Sleep -Seconds 15
     }
 }
@@ -197,36 +197,36 @@ function Initialize-DataDisk {
     )
 
     if (Get-Volume -DriveLetter $DriveLetter -ErrorAction SilentlyContinue) {
-        Write-LabLog "Laufwerk ${DriveLetter}: existiert bereits, Datendisk wird nicht neu formatiert."
+        Write-LabLog "Drive ${DriveLetter}: already exists, the data disk is not formatted again."
         return
     }
 
-    # Ein evtl. vorhandenes DVD-Laufwerk darf den Buchstaben nicht blockieren.
+    # A DVD drive, if present, must not block the letter.
     $cdrom = Get-CimInstance -ClassName Win32_Volume -Filter "DriveType = 5 AND DriveLetter = '${DriveLetter}:'"
     if ($cdrom) {
-        Write-LabLog "DVD-Laufwerk belegt ${DriveLetter}: und wird nach Z: verschoben."
+        Write-LabLog "DVD drive uses ${DriveLetter}: and is moved to Z:."
         Set-CimInstance -InputObject $cdrom -Property @{ DriveLetter = 'Z:' }
     }
 
     $disk = Get-Disk | Where-Object PartitionStyle -EQ 'RAW' | Sort-Object Number | Select-Object -First 1
     if (-not $disk) {
-        throw 'Keine uninitialisierte Datendisk gefunden.'
+        throw 'No uninitialized data disk found.'
     }
 
-    Write-LabLog "Initialisiere Disk $($disk.Number) als ${DriveLetter}: (NTFS, Label $Label)."
+    Write-LabLog "Initializing disk $($disk.Number) as ${DriveLetter}: (NTFS, label $Label)."
     Initialize-Disk -Number $disk.Number -PartitionStyle GPT
     New-Partition -DiskNumber $disk.Number -UseMaximumSize -DriveLetter $DriveLetter | Out-Null
     Format-Volume -DriveLetter $DriveLetter -FileSystem NTFS -NewFileSystemLabel $Label -Confirm:$false | Out-Null
 }
 
 function Initialize-RegionalSetting {
-    # Gebietsschema der Lab-Sprache. Zeitzone immer W. Europe (Wartungszeiten). Englisch mit deutschem
-    # Tastaturlayout, weil die Azubis an deutschen Tastaturen sitzen.
+    # Locale of the lab language. Time zone always W. Europe (maintenance times). English with a German
+    # keyboard layout, because the trainees sit at German keyboards.
     $setting = @{
         de = @{ Culture = 'de-DE'; GeoId = 94; InputMethod = '0407:00000407' }
         en = @{ Culture = 'en-GB'; GeoId = 242; InputMethod = '0809:00000407' }
     }[$LabLanguage]
-    Write-LabLog "Setze Regionaleinstellungen $($setting.Culture) (Zeitzone, Gebietsschema, Tastatur)."
+    Write-LabLog "Setting regional settings $($setting.Culture) (time zone, locale, keyboard)."
     Set-TimeZone -Id 'W. Europe Standard Time'
     Set-WinSystemLocale -SystemLocale $setting.Culture
     Set-WinHomeLocation -GeoId $setting.GeoId
@@ -236,7 +236,7 @@ function Initialize-RegionalSetting {
     $languageList[0].InputMethodTips.Add($setting.InputMethod)
     Set-WinUserLanguageList -LanguageList $languageList -Force
     if (Get-Command -Name Copy-UserInternationalSettingsToSystem -ErrorAction SilentlyContinue) {
-        # Uebernimmt die Einstellungen fuer Anmeldebildschirm und neue Benutzerprofile.
+        # Copies the settings to the sign-in screen and new user profiles.
         Copy-UserInternationalSettingsToSystem -WelcomeScreen $true -NewUser $true
     }
 }
@@ -245,18 +245,18 @@ function Initialize-ShareFolder {
     param([Parameter(Mandatory)][hashtable] $Config)
 
     New-Item -Path $Config.Root -ItemType Directory -Force | Out-Null
-    # Bis zur Phase Complete nur Administratoren und SYSTEM, die Rechte der Abteilungen kommen nach dem Beitritt.
+    # Until phase Complete only administrators and SYSTEM, the permissions of the departments follow after the join.
     Invoke-IcaclsCommand -Arguments @($Config.Root, '/inheritance:r', '/grant:r', "*${SidAdministrators}:(OI)(CI)F", "*${SidSystem}:(OI)(CI)F")
     foreach ($folder in $Config.Folders) {
         New-Item -Path (Get-SharePath -Config $Config -RelativePath $folder.Path) -ItemType Directory -Force | Out-Null
     }
-    Write-LabLog "Ordnergeruest unter $($Config.Root) angelegt ($($Config.Folders.Count) Ordner)."
+    Write-LabLog "Folder structure under $($Config.Root) created ($($Config.Folders.Count) folders)."
 }
 
 function Invoke-PreparePhase {
     foreach ($name in 'LabUsersB64', 'FileServerB64') {
         if (-not (Get-Variable -Name $name -ValueOnly)) {
-            throw "Parameter $name fehlt (Phase Prepare)."
+            throw "Parameter $name missing (phase Prepare)."
         }
     }
     Write-Utf8File -Path $LabUsersFile -Content (ConvertFrom-Base64String $LabUsersB64)
@@ -279,20 +279,20 @@ function Install-FileServerRole {
         $result = Invoke-WithRetry -Activity 'Install-WindowsFeature' -ScriptBlock {
             Install-WindowsFeature -Name $missing
         }
-        Write-LabLog "Installiert: $($missing -join ', ') (Neustart noetig: $($result.RestartNeeded))."
+        Write-LabLog "Installed: $($missing -join ', ') (restart needed: $($result.RestartNeeded))."
     }
     else {
-        Write-LabLog 'Rollen Dateiserver, FSRM und RSAT sind bereits installiert.'
+        Write-LabLog 'Roles File Server, FSRM and RSAT are already installed.'
     }
 
-    # Gruppe "Datei- und Druckerfreigabe" (FirewallAPI.dll,-28502), damit SMB im VNet erreichbar ist.
+    # Group "File and Printer Sharing" (FirewallAPI.dll,-28502), so that SMB is reachable in the VNet.
     Enable-NetFirewallRule -Group '@FirewallAPI.dll,-28502'
-    Write-LabLog 'Firewall-Regeln Datei- und Druckerfreigabe aktiviert.'
+    Write-LabLog 'Firewall rules File and Printer Sharing enabled.'
 }
 
 function Register-FileServerPtrRecord {
-    # Die Exchange-Installation legt PTR-Records am Ende aus den A-Records an. Tritt der Fileserver wegen der
-    # Beispieldaten erst danach bei, fehlt sein Eintrag in der Reverse-Zone. Nicht fatal.
+    # The Exchange installation creates PTR records from the A records at its end. If the file server joins only
+    # after that because of the sample data, its entry in the reverse zone is missing. Not fatal.
     $session = $null
     try {
         Import-Module -Name DnsServer
@@ -301,15 +301,15 @@ function Register-FileServerPtrRecord {
         $zone = '{0}.{1}.{2}.in-addr.arpa' -f $octets[2], $octets[1], $octets[0]
         $session = New-CimSession -ComputerName $AdParams.Server -Credential $AdParams.Credential
         if (Get-DnsServerResourceRecord -CimSession $session -ZoneName $zone -Name $octets[3] -RRType Ptr -ErrorAction SilentlyContinue) {
-            Write-LabLog "PTR-Record fuer $ip existiert bereits."
+            Write-LabLog "PTR record for $ip already exists."
             return
         }
         $fqdn = ('{0}.{1}.' -f $env:COMPUTERNAME, $DomainName).ToLowerInvariant()
         Add-DnsServerResourceRecordPtr -CimSession $session -ZoneName $zone -Name $octets[3] -PtrDomainName $fqdn
-        Write-LabLog "PTR-Record $ip -> $fqdn angelegt."
+        Write-LabLog "PTR record $ip -> $fqdn created."
     }
     catch {
-        Write-LabLog "WARNUNG: PTR-Record nicht angelegt: $($_.Exception.Message)"
+        Write-LabLog "WARNING: PTR record not created: $($_.Exception.Message)"
     }
     finally {
         if ($session) { Remove-CimSession -CimSession $session }
@@ -326,39 +326,39 @@ function Wait-DomainJoinComplete {
             try { $secureChannel = Test-ComputerSecureChannel } catch { $secureChannel = $false }
         }
         if ($secureChannel) {
-            Write-LabLog "Domaenenbeitritt zu $($computerSystem.Domain) abgeschlossen, Secure Channel ok."
+            Write-LabLog "Domain join to $($computerSystem.Domain) finished, secure channel ok."
             return
         }
         if ((Get-Date) -gt $deadline) {
-            throw 'Domaenenbeitritt nach 30 Minuten nicht abgeschlossen.'
+            throw 'Domain join not finished after 30 minutes.'
         }
-        Write-LabLog "Warte auf Domaenenbeitritt (Teil der Domain: $($computerSystem.PartOfDomain), Neustart ausstehend: $joinPending)."
+        Write-LabLog "Waiting for the domain join (part of domain: $($computerSystem.PartOfDomain), restart pending: $joinPending)."
         Start-Sleep -Seconds 20
     }
 }
 
 function Wait-LabUser {
-    # Die Lab-Benutzer legt die Exchange-Installation zu Beginn ihrer Installationsphase an.
+    # The Exchange installation creates the lab users at the start of its installation phase.
     param([Parameter(Mandatory)][string[]] $SamAccountName)
 
-    # Ein voruebergehend nicht erreichbarer DC (Neustart, Last) zaehlt nicht als Fehler, sondern als "noch warten".
+    # A DC that is temporarily unreachable (restart, load) does not count as an error, but as "keep waiting".
     $deadline = (Get-Date).AddMinutes($UserWaitMinutes)
     while ($true) {
         try {
             $missing = @($SamAccountName | Where-Object { -not (Get-ADUser -Filter "SamAccountName -eq '$_'" @AdParams) })
             if (-not $missing) {
-                Write-LabLog "Alle $($SamAccountName.Count) Lab-Benutzer sind im AD vorhanden."
+                Write-LabLog "All $($SamAccountName.Count) lab users exist in AD."
                 return
             }
-            $state = "$($missing.Count) fehlen, z. B. $($missing[0])"
+            $state = "$($missing.Count) missing, e.g. $($missing[0])"
         }
         catch {
-            $state = "DC nicht erreichbar: $($_.Exception.Message)"
+            $state = "DC not reachable: $($_.Exception.Message)"
         }
         if ((Get-Date) -gt $deadline) {
-            throw "Lab-Benutzer nach $UserWaitMinutes Minuten nicht vorhanden ($state)."
+            throw "Lab users not present after $UserWaitMinutes minutes ($state)."
         }
-        Write-LabLog "Warte auf Lab-Benutzer ($state)."
+        Write-LabLog "Waiting for the lab users ($state)."
         Start-Sleep -Seconds 60
     }
 }
@@ -374,7 +374,7 @@ function Add-LabGroup {
     if (-not $group) {
         New-ADGroup -Name $Name -SamAccountName $Name -GroupScope $Scope -GroupCategory Security -Path $Path -Description $Description @AdParams
         $group = Get-ADGroup -Identity $Name @AdParams
-        Write-LabLog "Gruppe $Name ($Scope) angelegt."
+        Write-LabLog "Group $Name ($Scope) created."
     }
     return $group
 }
@@ -389,12 +389,12 @@ function Add-LabGroupMember {
     $toAdd = @($Member | Where-Object { $existing -notcontains $_.SID.Value })
     if ($toAdd) {
         Add-ADGroupMember -Identity $Group -Members $toAdd @AdParams
-        Write-LabLog "Gruppe $($Group.Name): $($toAdd.Count) Mitglied(er) hinzugefuegt."
+        Write-LabLog "Group $($Group.Name): $($toAdd.Count) member(s) added."
     }
 }
 
 function Resolve-LabPrincipal {
-    # Liefert das AD-Objekt eines Sonderprinzipals (@DomainUsers), einer Lab-Gruppe oder eines Benutzers.
+    # Returns the AD object of a special principal (@DomainUsers), a lab group or a user.
     param([Parameter(Mandatory)][string] $Name)
     if ($Name -eq '@DomainUsers') {
         return Get-ADGroup -Identity "$($script:DomainSid)-513" @AdParams
@@ -437,7 +437,7 @@ function Initialize-LabGroup {
 }
 
 function Initialize-FolderAcl {
-    # Reihenfolge aus FileServer.psd1: uebergeordnete Ordner zuerst, damit die Vererbung stimmt.
+    # Order from FileServer.psd1: parent folders first, so that the inheritance is right.
     param([Parameter(Mandatory)][hashtable] $Config)
 
     foreach ($folder in $Config.Folders) {
@@ -448,7 +448,7 @@ function Initialize-FolderAcl {
             Invoke-IcaclsCommand -Arguments @($path, '/inheritance:r', '/grant:r', "*${SidAdministrators}:(OI)(CI)F", "*${SidSystem}:(OI)(CI)F")
         }
         foreach ($principal in @($folder.List | Where-Object { $_ })) {
-            # Nur dieser Ordner: Inhalt sehen, ohne Vererbung in die Unterordner.
+            # This folder only: see the content, without inheritance into the subfolders.
             $grants += '*{0}:(RX)' -f (Resolve-LabPrincipalSid -Name $principal)
         }
         if ($folder.Stem) {
@@ -458,7 +458,7 @@ function Initialize-FolderAcl {
         if ($grants) {
             Invoke-IcaclsCommand -Arguments (@($path, '/grant:r') + $grants)
         }
-        Write-LabLog "NTFS-Rechte fuer $($folder.Path) gesetzt."
+        Write-LabLog "NTFS permissions for $($folder.Path) set."
     }
 }
 
@@ -471,7 +471,7 @@ function Initialize-LabShare {
         $path = Get-SharePath -Config $Config -RelativePath $share.Path
         if (-not (Get-SmbShare -Name $share.Name -ErrorAction SilentlyContinue)) {
             New-SmbShare -Name $share.Name -Path $path -Description $share.Description -FullAccess $administrators -ChangeAccess $authenticatedUsers -FolderEnumerationMode AccessBased | Out-Null
-            Write-LabLog "Freigabe \\$env:COMPUTERNAME\$($share.Name) -> $path angelegt (ABE)."
+            Write-LabLog "Share \\$env:COMPUTERNAME\$($share.Name) -> $path created (ABE)."
         }
         else {
             Set-SmbShare -Name $share.Name -FolderEnumerationMode AccessBased -Description $share.Description -Force
@@ -492,33 +492,33 @@ function Initialize-HomeFolder {
         $sid = (Get-ADUser -Identity $sam @AdParams).SID.Value
         Invoke-IcaclsCommand -Arguments @($path, '/grant:r', "*${sid}:(OI)(CI)M")
         if (-not (Test-Path -Path $HomeOwnerMarker)) {
-            # Besitzer = Benutzer, damit Kontingente und Berichte nach Besitzer stimmen. /C: weiter bei Einzelfehlern.
+            # Owner = user, so that quotas and reports by owner are right. /C: continue on single errors.
             Invoke-IcaclsCommand -Arguments @($path, '/setowner', "*$sid", '/T', '/C', '/Q') -AllowFileErrors
         }
         $unc = '\\{0}\{1}\{2}' -f $env:COMPUTERNAME, $Config.HomeFolders.Share, $sam
         Set-ADUser -Identity $sam -HomeDrive $Config.HomeFolders.DriveLetter -HomeDirectory $unc @AdParams
     }
     Set-Content -Path $HomeOwnerMarker -Value (Get-Date -Format o) -Encoding ASCII
-    Write-LabLog "Basisordner fuer $($LabData.Users.Count) Benutzer eingerichtet ($($Config.HomeFolders.DriveLetter) = \\$env:COMPUTERNAME\$($Config.HomeFolders.Share)\<Benutzer>)."
+    Write-LabLog "Home folders for $($LabData.Users.Count) users set up ($($Config.HomeFolders.DriveLetter) = \\$env:COMPUTERNAME\$($Config.HomeFolders.Share)\<user>)."
 }
 
 function Enable-LabRecycleBin {
-    # Der geloeschte Praktikant soll aus dem AD-Papierkorb wiederherstellbar sein. Die Exchange-Installation
-    # aktiviert den Papierkorb ebenfalls, wer zuerst kommt, gewinnt.
+    # The deleted intern should be restorable from the AD Recycle Bin. The Exchange installation
+    # enables the Recycle Bin as well, whoever comes first wins.
     try {
         $feature = Get-ADOptionalFeature -Identity 'Recycle Bin Feature' @AdParams
         if ($feature.EnabledScopes.Count -gt 0) { return }
         $forest = Get-ADForest @AdParams
         Enable-ADOptionalFeature -Identity 'Recycle Bin Feature' -Scope ForestOrConfigurationSet -Target $forest.Name -Confirm:$false @AdParams
-        Write-LabLog 'AD-Papierkorb aktiviert.'
+        Write-LabLog 'AD Recycle Bin enabled.'
     }
     catch {
-        Write-LabLog "WARNUNG: AD-Papierkorb nicht aktiviert: $($_.Exception.Message)"
+        Write-LabLog "WARNING: AD Recycle Bin not enabled: $($_.Exception.Message)"
     }
 }
 
 function Copy-SampleFile {
-    # Kopiert einige vorhandene Dokumente samt Zeitstempeln, z. B. in den Basisordner des Praktikanten.
+    # Copies some existing documents with their timestamps, e.g. into the home folder of the intern.
     param([Parameter(Mandatory)][string] $Source, [Parameter(Mandatory)][string] $Destination, [int] $Count = 12)
     New-Item -Path $Destination -ItemType Directory -Force | Out-Null
     $files = @(Get-ChildItem -Path $Source -File -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -First $Count)
@@ -538,7 +538,7 @@ function Add-OrphanedSid {
 
     $marker = Join-Path $LabRoot ('fs-orphan-{0}.done' -f $Item.SamAccountName)
     if (Test-Path -Path $marker) {
-        Write-LabLog "Altlast verwaiste SID ($($Item.SamAccountName)) besteht bereits."
+        Write-LabLog "Legacy issue orphaned SID ($($Item.SamAccountName)) already exists."
         return
     }
     $user = Get-ADUser -Filter "SamAccountName -eq '$($Item.SamAccountName)'" @AdParams
@@ -562,7 +562,7 @@ function Add-OrphanedSid {
 
     Remove-ADUser -Identity $user -Confirm:$false @AdParams
     Set-Content -Path $marker -Value $sid -Encoding ASCII
-    Write-LabLog "Altlast verwaiste SID: $($Item.SamAccountName) ($sid) berechtigt und geloescht."
+    Write-LabLog "Legacy issue orphaned SID: $($Item.SamAccountName) ($sid) granted and deleted."
 }
 
 function Add-LegacyPermission {
@@ -575,13 +575,13 @@ function Add-LegacyPermission {
                     $path = Get-SharePath -Config $Config -RelativePath $item.Path
                     New-Item -Path $path -ItemType Directory -Force | Out-Null
                     Invoke-IcaclsCommand -Arguments @($path, '/grant', ('*{0}:(OI)(CI){1}' -f (Resolve-LabPrincipalSid -Name $item.Principal), $item.Rights))
-                    Write-LabLog "Altlast direkter Benutzer: $($item.Principal) auf $($item.Path)."
+                    Write-LabLog "Legacy issue direct user: $($item.Principal) on $($item.Path)."
                 }
                 'BrokenInheritance' {
                     $path = Get-SharePath -Config $Config -RelativePath $item.Path
                     New-Item -Path $path -ItemType Directory -Force | Out-Null
                     Invoke-IcaclsCommand -Arguments @($path, '/inheritance:d', '/grant', ('*{0}:(OI)(CI){1}' -f (Resolve-LabPrincipalSid -Name $item.Principal), $item.Rights))
-                    Write-LabLog "Altlast unterbrochene Vererbung: $($item.Path) mit $($item.Principal)."
+                    Write-LabLog "Legacy issue broken inheritance: $($item.Path) with $($item.Principal)."
                 }
                 'OrphanedSid' {
                     Add-OrphanedSid -Config $Config -Item $item
@@ -593,24 +593,24 @@ function Add-LegacyPermission {
                     New-Item -Path $path -ItemType Directory -Force | Out-Null
                     $sid = Resolve-LabPrincipalSid -Name $item.Principal
                     Invoke-IcaclsCommand -Arguments @($path, '/setowner', "*$sid", '/T', '/C', '/Q') -AllowFileErrors
-                    # SYSTEM bleibt (Sicherung, Wiederholungslauf), die Administratoren fehlen.
+                    # SYSTEM stays (backup, repeated run), the administrators are missing.
                     Invoke-IcaclsCommand -Arguments @($path, '/inheritance:r', '/grant:r', "*${sid}:(OI)(CI)F", "*${SidSystem}:(OI)(CI)F")
                     Set-Content -Path $marker -Value (Get-Date -Format o) -Encoding ASCII
-                    Write-LabLog "Altlast ohne Administratoren: $($item.Path) nur fuer $($item.Principal)."
+                    Write-LabLog "Legacy issue without administrators: $($item.Path) only for $($item.Principal)."
                 }
                 'EveryoneFull' {
                     $share = $Config.Shares | Where-Object Name -EQ $item.Share
                     $everyone = Get-LocalizedAccountName -Sid $SidEveryone
                     Grant-SmbShareAccess -Name $share.Name -AccountName $everyone -AccessRight Full -Force | Out-Null
                     Invoke-IcaclsCommand -Arguments @((Get-SharePath -Config $Config -RelativePath $share.Path), '/grant', "*${SidEveryone}:(OI)(CI)F")
-                    Write-LabLog "Altlast Jeder Vollzugriff: Freigabe und NTFS $($share.Name)."
+                    Write-LabLog "Legacy issue Everyone full control: share and NTFS $($share.Name)."
                 }
-                default { throw "Unbekannter Altlast-Typ $($item.Type)." }
+                default { throw "Unknown legacy issue type $($item.Type)." }
             }
         }
         catch {
-            # Altlasten sind Uebungsmaterial, ein Fehler darf den Fileserver nicht unbrauchbar machen.
-            Write-LabLog "WARNUNG: Altlast $($item.Type) nicht eingerichtet: $($_.Exception.Message)"
+            # Legacy issues are exercise material, an error must not make the file server unusable.
+            Write-LabLog "WARNING: legacy issue $($item.Type) not set up: $($_.Exception.Message)"
         }
     }
 }
@@ -623,11 +623,11 @@ function Register-LabUpdateTask {
     $scriptPath = Join-Path $ScriptDir 'Update-LabServer.ps1'
     Set-Content -Path $scriptPath -Value $ScriptContent -Encoding ASCII
     if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
-        Write-LabLog "Update-Task $TaskName existiert bereits."
+        Write-LabLog "Update task $TaskName already exists."
         return
     }
     if (Test-Path -Path (Join-Path $LabRoot 'update-runs.txt')) {
-        Write-LabLog 'Update-Lauf hat bereits stattgefunden, kein neuer Task.'
+        Write-LabLog 'Update run has already taken place, no new task.'
         return
     }
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`" -TaskName $TaskName"
@@ -637,13 +637,13 @@ function Register-LabUpdateTask {
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 4) -StartWhenAvailable
     Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
     Start-ScheduledTask -TaskName $TaskName
-    Write-LabLog "Update-Task $TaskName registriert und gestartet."
+    Write-LabLog "Update task $TaskName registered and started."
 }
 
 function Register-ResizeTask {
-    # Verkleinert die VM, sobald Beispieldokumente, Einrichtung und Updates fertig sind (Resize-FileServer.ps1).
+    # Shrinks the VM as soon as sample documents, setup and updates are finished (Resize-FileServer.ps1).
     if (-not $FinalVmSize -or -not $ResizeScriptB64) {
-        Write-LabLog 'Keine Dauergroesse angegeben, die VM-Groesse bleibt.'
+        Write-LabLog 'No permanent size given, the VM size stays.'
         return
     }
     $scriptPath = Join-Path $ScriptDir 'Resize-FileServer.ps1'
@@ -657,14 +657,14 @@ function Register-ResizeTask {
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -StartWhenAvailable -MultipleInstances IgnoreNew
     Register-ScheduledTask -TaskName $ResizeTaskName -Action $action -Trigger @($atStartup, $repeat) -Principal $principal -Settings $settings -Force | Out-Null
-    Write-LabLog "Task $ResizeTaskName registriert: Verkleinerung auf $FinalVmSize nach Beispieldokumenten und Updates."
+    Write-LabLog "Task $ResizeTaskName registered: shrinking to $FinalVmSize after sample documents and updates."
 }
 
-# Texte der Lab-Info je Sprache. Der Generator schreibt seinen Status auf Deutsch (Resize-FileServer.ps1 wertet ihn aus).
+# Lab-Info texts per language. The generator writes its status in English (running, continuing, done; Resize-FileServer.ps1 evaluates it).
 $LabInfoText = @{
     de = @{
         NoStatus = 'keine (Generator nicht gelaufen)'; Status = '{0}: {1:N1} von {2} GB, {3} Dateien (Stand {4})'; StatusError = 'Status nicht lesbar: {0}'
-        States = @{}; DataDrive = 'Datenlaufwerk'; Samples = 'Beispieldaten'; VmSize = 'VM-Groesse:    nach Beispieldaten und Updates automatisch {0} (Resize-FileServer.log)'
+        States = @{ 'running' = 'laeuft'; 'continuing' = 'wird im Hintergrund fortgesetzt'; 'done' = 'fertig' }; DataDrive = 'Datenlaufwerk'; Samples = 'Beispieldaten'; VmSize = 'VM-Groesse:    nach Beispieldaten und Updates automatisch {0} (Resize-FileServer.log)'
         Shares = 'FREIGABEN (zugriffsbasierte Aufzaehlung aktiv)'; Agdlp = 'BERECHTIGUNGEN NACH AGDLP'
         AgdlpLine = '  Benutzer -> globale Gruppe GG-* -> domaenenlokale Gruppe DL-FS-<Bereich>-M (Aendern) / -R (Lesen) -> NTFS'; Empty = '(leer)'
         Home = 'BASISORDNER: {0} = \\{1}\{2}\<Benutzer> (AD-Attribute HomeDrive/HomeDirectory)'
@@ -678,7 +678,7 @@ $LabInfoText = @{
     }
     en = @{
         NoStatus = 'none (generator has not run)'; Status = '{0}: {1:N1} of {2} GB, {3} files (as of {4})'; StatusError = 'status not readable: {0}'
-        States = @{ 'laeuft' = 'running'; 'wird im Hintergrund fortgesetzt' = 'continuing in the background'; 'fertig' = 'done' }
+        States = @{ 'continuing' = 'continuing in the background' }
         DataDrive = 'Data drive'; Samples = 'Sample data'; VmSize = 'VM size:      after sample data and updates automatically {0} (Resize-FileServer.log)'
         Shares = 'SHARES (access-based enumeration enabled)'; Agdlp = 'PERMISSIONS (AGDLP)'
         AgdlpLine = '  user -> global group GG-* -> domain local group DL-FS-<area>-M (modify) / -R (read) -> NTFS'; Empty = '(empty)'
@@ -737,29 +737,29 @@ function Publish-FileServerDesktop {
         $lines += ''
         $lines += $LabInfoText.Tail
         Write-Utf8File -Path (Join-Path $desktop 'Lab-Info.txt') -Content ($lines -join "`r`n")
-        Write-LabLog "Lab-Info auf $desktop abgelegt."
+        Write-LabLog "Lab-Info stored on $desktop."
     }
     catch {
-        Write-LabLog "WARNUNG: Lab-Info nicht abgelegt: $($_.Exception.Message)"
+        Write-LabLog "WARNING: Lab-Info not stored: $($_.Exception.Message)"
     }
 }
 
 function Invoke-CompletePhase {
     foreach ($name in 'DomainName', 'NetbiosName', 'AdminUser', 'AdminPasswordB64', 'DcComputerName', 'CompanyOu', 'UpdateScriptB64') {
         if (-not (Get-Variable -Name $name -ValueOnly)) {
-            throw "Parameter $name fehlt (Phase Complete)."
+            throw "Parameter $name missing (phase Complete)."
         }
     }
     $config = Import-PowerShellDataFile -Path $FileServerFile
     $labData = Import-PowerShellDataFile -Path $LabUsersFile
-    # Bei einem erneuten Lauf (Redeployment) darf die Verkleinerung nicht mitten in die Einrichtung fallen.
+    # In a repeated run (redeployment) the shrinking must not happen in the middle of the setup.
     Remove-Item -Path $CompleteMarker -Force -ErrorAction SilentlyContinue
 
     Wait-DomainJoinComplete
     Install-FileServerRole
     Import-Module -Name ActiveDirectory
     $password = ConvertTo-SecureString -String (ConvertFrom-Base64String $AdminPasswordB64) -AsPlainText -Force
-    # Alle AD-Aufrufe gegen den ersten DC, damit neu angelegte Objekte sofort lesbar sind.
+    # All AD calls against the first DC, so that newly created objects are readable at once.
     $script:AdParams = @{
         Server     = "$DcComputerName.$DomainName"
         Credential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList "$NetbiosName\$AdminUser", $password
@@ -770,11 +770,11 @@ function Invoke-CompletePhase {
 
     Wait-LabUser -SamAccountName @($labData.Users | ForEach-Object SamAccountName)
     Register-FileServerPtrRecord
-    # Idempotent; bei transienten AD-Fehlern (DC-Neustart, Last) wird der ganze Schritt wiederholt.
-    Invoke-WithRetry -Activity 'Gruppen (AGDLP)' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-LabGroup -Config $config }
-    Invoke-WithRetry -Activity 'NTFS-Rechte' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-FolderAcl -Config $config }
-    Invoke-WithRetry -Activity 'Freigaben' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-LabShare -Config $config }
-    Invoke-WithRetry -Activity 'Basisordner' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-HomeFolder -Config $config -LabData $labData }
+    # Idempotent; on transient AD errors (DC restart, load) the whole step is repeated.
+    Invoke-WithRetry -Activity 'Groups (AGDLP)' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-LabGroup -Config $config }
+    Invoke-WithRetry -Activity 'NTFS permissions' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-FolderAcl -Config $config }
+    Invoke-WithRetry -Activity 'Shares' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-LabShare -Config $config }
+    Invoke-WithRetry -Activity 'Home folders' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-HomeFolder -Config $config -LabData $labData }
     Enable-LabRecycleBin
     Add-LegacyPermission -Config $config
     Register-LabUpdateTask -ScriptContent (ConvertFrom-Base64String $UpdateScriptB64) -TaskName $UpdateTaskName
@@ -791,11 +791,11 @@ try {
         'Prepare' { Invoke-PreparePhase }
         'Complete' { Invoke-CompletePhase }
     }
-    Write-LabLog 'Ende ohne Fehler.'
+    Write-LabLog 'Finished without errors.'
     exit 0
 }
 catch {
-    Write-LabLog "FEHLER: $($_.Exception.Message)"
+    Write-LabLog "ERROR: $($_.Exception.Message)"
     Write-LabLog $_.ScriptStackTrace
     exit 1
 }
