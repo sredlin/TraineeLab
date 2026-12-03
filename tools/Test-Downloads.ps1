@@ -1,21 +1,21 @@
 <#
 .SYNOPSIS
-    Prueft alle fest hinterlegten Downloads des Labs (Erreichbarkeit, Groesse, Hash).
+    Checks all fixed downloads of the lab (reachability, size, hash).
 
 .DESCRIPTION
-    Die VM-Skripte laden feste Versionen mit Hash (PowerShell 7, VC++-Redistributables, IIS URL Rewrite,
-    CSS-Exchange-Diagnose, Office Deployment Tool, .NET Desktop Runtime, Remote Desktop Manager) und feste
-    Modulversionen aus der PowerShell Gallery. Entfernt ein Hersteller eine Version, scheitert das Deployment erst
-    auf der VM. Dieses Werkzeug findet das vorher: vor jeder Abnahme und nach jeder Versionsaenderung ausfuehren.
+    The VM scripts download fixed versions with a hash (PowerShell 7, VC++ redistributables, IIS URL Rewrite,
+    CSS-Exchange diagnostics, Office Deployment Tool, .NET Desktop Runtime, Remote Desktop Manager) and fixed
+    module versions from the PowerShell Gallery. If a vendor removes a version, the deployment fails only
+    on the VM. This tool finds that earlier: run it before every acceptance and after every version change.
 
-    - Dateien bis MaxHashMB werden geladen und gegen den Hash im Skript geprueft.
-    - Groessere Dateien (z. B. das Exchange-ISO) nur per HEAD: erreichbar, Groesse plausibel.
-    - Module: Eintrag fuer Name und Version in der PowerShell Gallery vorhanden.
+    - Files up to MaxHashMB are downloaded and checked against the hash in the script.
+    - Larger files (e.g. the Exchange ISO) only by HEAD: reachable, size plausible.
+    - Modules: entry for name and version present in the PowerShell Gallery.
 
-    Die Werte kommen direkt aus den Skripten (Zuweisungen per AST), nichts ist doppelt gepflegt.
-    Blockiert das eigene Netz Downloads (z. B. GitHub-Release-Assets hinter einer Firmen-Firewall), prueft
-    -ResourceGroup/-VmName stattdessen von einer laufenden Azure-VM aus (az vm run-command invoke).
-    Exit-Code 0 = alles ok, 1 = mindestens ein Fehler.
+    The values come directly from the scripts (assignments by AST), nothing is maintained twice.
+    If your own network blocks downloads (e.g. GitHub release assets behind a company firewall),
+    -ResourceGroup/-VmName checks from a running Azure VM instead (az vm run-command invoke).
+    Exit code 0 = everything ok, 1 = at least one error.
 
 .EXAMPLE
     ./tools/Test-Downloads.ps1
@@ -25,10 +25,10 @@
 #>
 [CmdletBinding()]
 param(
-    # Dateien bis zu dieser Groesse werden geladen und per Hash geprueft.
+    # Files up to this size are downloaded and checked by hash.
     [int] $MaxHashMB = 400,
 
-    # Optional: Pruefung von dieser Azure-VM aus (Windows, Run Command).
+    # Optional: check from this Azure VM (Windows, Run Command).
     [string] $ResourceGroup = '',
     [string] $VmName = '',
     [string] $Subscription = ''
@@ -39,7 +39,7 @@ $ProgressPreference = 'SilentlyContinue'
 $repoRoot = Split-Path -Path $PSScriptRoot -Parent
 
 function Get-ScriptAssignment {
-    # Wertet die Zuweisungen auf oberster Ebene eines Skripts fuer die genannten Variablen aus (nur eigene Repo-Skripte).
+    # Evaluates the top-level assignments of a script for the given variables (only own repo scripts).
     param([Parameter(Mandatory)][string] $Path, [Parameter(Mandatory)][string[]] $Name)
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$null)
     $values = @{}
@@ -47,15 +47,15 @@ function Get-ScriptAssignment {
         if ($statement -isnot [System.Management.Automation.Language.AssignmentStatementAst]) { continue }
         $variable = $statement.Left.VariablePath.UserPath
         if ($Name -notcontains $variable) { continue }
-        # Abhaengige Werte (z. B. $CssExchangeRelease in $LabTools) stehen im Skript vorher und sind schon gesetzt.
+        # Dependent values (e.g. $CssExchangeRelease in $LabTools) are earlier in the script and already set.
         foreach ($entry in $values.GetEnumerator()) { Set-Variable -Name $entry.Key -Value $entry.Value }
         $values[$variable] = & ([scriptblock]::Create($statement.Right.Extent.Text))
     }
-    foreach ($missing in @($Name | Where-Object { -not $values.ContainsKey($_) })) { throw "$missing fehlt in $Path." }
+    foreach ($missing in @($Name | Where-Object { -not $values.ContainsKey($_) })) { throw "$missing missing in $Path." }
     $values
 }
 
-# Die eigentliche Pruefung; laeuft lokal oder per Run Command auf einer VM (Windows PowerShell 5.1).
+# The actual check; runs locally or by Run Command on a VM (Windows PowerShell 5.1).
 $check = {
     param([Parameter(Mandatory)][string] $ItemsJson, [int] $MaxHashMB)
     $ErrorActionPreference = 'Stop'
@@ -70,7 +70,7 @@ $check = {
             try {
                 $head = Invoke-WebRequest -Uri $file.Url -Method Head -UseBasicParsing -MaximumRedirection 5
                 $sizeMB = [long]"$($head.Headers['Content-Length'])" / 1MB
-                if ($file.MinMB -and $sizeMB -lt $file.MinMB) { throw ('nur {0:N0} MB' -f $sizeMB) }
+                if ($file.MinMB -and $sizeMB -lt $file.MinMB) { throw ('only {0:N0} MB' -f $sizeMB) }
                 $detail = '{0:N1} MB' -f $sizeMB
                 $algorithm = if ($file.Sha512) { 'SHA512' } elseif ($file.Sha256) { 'SHA256' } else { '' }
                 if ($algorithm -and $sizeMB -le $MaxHashMB) {
@@ -78,7 +78,7 @@ $check = {
                     Invoke-WebRequest -Uri $file.Url -OutFile $target -UseBasicParsing
                     $expected = if ($algorithm -eq 'SHA512') { $file.Sha512 } else { $file.Sha256 }
                     $actual = (Get-FileHash -Path $target -Algorithm $algorithm).Hash
-                    if ($actual -ne $expected) { throw "$algorithm weicht ab (erwartet $expected, erhalten $actual)" }
+                    if ($actual -ne $expected) { throw "$algorithm differs (expected $expected, got $actual)" }
                     Remove-Item -Path $target -Force
                     $detail += ", $algorithm ok"
                 }
@@ -86,18 +86,18 @@ $check = {
             }
             catch {
                 $failed++
-                'FEHLER {0,-28} {1}: {2}' -f $file.Name, $file.Url, $_.Exception.Message
+                'ERROR  {0,-28} {1}: {2}' -f $file.Name, $file.Url, $_.Exception.Message
             }
         }
         foreach ($module in $items.Modules) {
             $url = "https://www.powershellgallery.com/api/v2/Packages(Id='{0}',Version='{1}')" -f $module.Name, $module.Version
             try {
                 Invoke-WebRequest -Uri $url -UseBasicParsing | Out-Null
-                'OK     {0,-28} {1} in der PowerShell Gallery' -f $module.Name, $module.Version
+                'OK     {0,-28} {1} in the PowerShell Gallery' -f $module.Name, $module.Version
             }
             catch {
                 $failed++
-                'FEHLER {0,-28} {1}: {2}' -f $module.Name, $module.Version, $_.Exception.Message
+                'ERROR  {0,-28} {1}: {2}' -f $module.Name, $module.Version, $_.Exception.Message
             }
         }
     }
@@ -130,7 +130,7 @@ $modules = @(
 $itemsJson = @{ Files = $files; Modules = $modules } | ConvertTo-Json -Depth 5 -Compress
 
 if ($VmName) {
-    if (-not $ResourceGroup) { throw 'Mit -VmName ist auch -ResourceGroup noetig.' }
+    if (-not $ResourceGroup) { throw '-VmName also needs -ResourceGroup.' }
     $itemsB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($itemsJson))
     $remote = "`$json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$itemsB64'))`n& {`n$check`n} -ItemsJson `$json -MaxHashMB $MaxHashMB"
     $scriptFile = Join-Path ([IO.Path]::GetTempPath()) ('Test-Downloads-{0}.ps1' -f [guid]::NewGuid().ToString('N'))
@@ -139,7 +139,7 @@ if ($VmName) {
         $arguments = @('vm', 'run-command', 'invoke', '-g', $ResourceGroup, '-n', $VmName, '--command-id', 'RunPowerShellScript', '--scripts', "@$scriptFile", '--query', 'value[0].message', '-o', 'tsv')
         if ($Subscription) { $arguments += @('--subscription', $Subscription) }
         $output = @(& az @arguments)
-        if ($LASTEXITCODE -ne 0) { throw "az vm run-command invoke endete mit $LASTEXITCODE." }
+        if ($LASTEXITCODE -ne 0) { throw "az vm run-command invoke exited with $LASTEXITCODE." }
     }
     finally {
         Remove-Item -Path $scriptFile -Force -ErrorAction SilentlyContinue
@@ -152,13 +152,13 @@ else {
 $output | Where-Object { $_ -notlike 'FAILED=*' } | Write-Output
 $failedLine = $output | Where-Object { $_ -like 'FAILED=*' } | Select-Object -Last 1
 if (-not $failedLine) {
-    Write-Output 'FEHLER: Pruefung ohne Ergebnis beendet.'
+    Write-Output 'ERROR: check ended without a result.'
     exit 1
 }
 $failed = [int]($failedLine -replace '^FAILED=', '')
 if ($failed) {
-    Write-Output "$failed Download(s) fehlerhaft."
+    Write-Output "$failed download(s) failed."
     exit 1
 }
-Write-Output 'Alle Downloads ok.'
+Write-Output 'All downloads ok.'
 exit 0

@@ -1,13 +1,13 @@
-# Einstellungen fuer PSScriptAnalyzer (lokal und in der CI).
+# Settings for PSScriptAnalyzer (local and in the CI).
 @{
     Severity     = @('Error', 'Warning')
     ExcludeRules = @(
-        # False Positive: Die Skriptparameter werden innerhalb von Funktionen auf Skriptebene genutzt,
-        # das erkennt die Regel nicht.
+        # False positive: the script parameters are used inside functions at script level,
+        # the rule does not detect that.
         'PSReviewUnusedParameter'
     )
     Rules        = @{
-        # Die VM-Skripte laufen unter Windows PowerShell 5.1 (Run Command), Werkzeuge und Tests auch unter pwsh 7.
+        # The VM scripts run under Windows PowerShell 5.1 (Run Command), tools and tests also under pwsh 7.
         PSUseCompatibleSyntax = @{
             Enable         = $true
             TargetVersions = @('5.1', '7.4')
