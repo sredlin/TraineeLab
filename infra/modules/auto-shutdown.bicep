@@ -1,23 +1,23 @@
-// Taegliches automatisches Herunterfahren (Deallokieren) einer VM ueber einen DevTest-Labs-Schedule.
-// Der Name shutdown-computevm-<vm> ist vorgegeben, sonst erscheint der Schedule nicht im Portal-Blade der VM.
-// Nicht fuer den ersten DC verwenden: Deallokieren setzt die VM-Generation-ID zurueck, SYSVOL wird
-// dadurch nicht-autoritativ und braucht ohne erreichbaren Partner-DC einen manuellen Eingriff.
+// Daily automatic shutdown (deallocation) of a VM through a DevTest Labs schedule.
+// The name shutdown-computevm-<vm> is fixed, otherwise the schedule does not appear in the portal blade of the VM.
+// Do not use for the first DC: deallocation resets the VM generation ID, SYSVOL then becomes
+// non-authoritative and needs a manual intervention without a reachable partner DC.
 
-@description('Azure-Region.')
+@description('Azure region.')
 param location string
 
-@description('Tags fuer alle Ressourcen.')
+@description('Tags for all resources.')
 param tags object
 
-@description('Name der bestehenden VM.')
+@description('Name of the existing VM.')
 param vmName string
 
-@description('Uhrzeit des Herunterfahrens im Format HHmm (Zeitzone timeZoneId).')
+@description('Time of the shutdown in the format HHmm (time zone timeZoneId).')
 @minLength(4)
 @maxLength(4)
 param shutdownTime string
 
-@description('Windows-Zeitzonen-ID der Uhrzeit, z. B. W. Europe Standard Time. Die Sommerzeit rechnet Azure mit.')
+@description('Windows time zone ID of the time, e.g. W. Europe Standard Time. Azure takes daylight saving time into account.')
 param timeZoneId string
 
 resource vm 'Microsoft.Compute/virtualMachines@2025-04-01' existing = {

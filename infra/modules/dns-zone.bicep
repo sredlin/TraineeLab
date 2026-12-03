@@ -1,12 +1,12 @@
-// Oeffentliche DNS-Zone des Azubis (<trainee>.<parent>) mit den Exchange-Records.
+// Public DNS zone of the trainee (<trainee>.<parent>) with the Exchange records.
 
-@description('Tags fuer alle Ressourcen.')
+@description('Tags for all resources.')
 param tags object
 
-@description('Name der Zone, z. B. abc.lab.example.com.')
+@description('Name of the zone, e.g. abc.lab.example.com.')
 param zoneName string
 
-@description('Oeffentliche IP des Exchange-Servers.')
+@description('Public IP of the Exchange server.')
 param exchangePublicIp string
 
 resource zone 'Microsoft.Network/dnsZones@2018-05-01' = {
@@ -56,7 +56,7 @@ resource mxRecord 'Microsoft.Network/dnsZones/MX@2018-05-01' = {
   }
 }
 
-// SPF: nur der MX-Host darf fuer die Domain senden. Ausgehend geht aus Azure ohnehin nur ueber einen Smart Host.
+// SPF: only the MX host may send for the domain. Outbound mail from Azure goes only through a smart host anyway.
 resource spfRecord 'Microsoft.Network/dnsZones/TXT@2018-05-01' = {
   parent: zone
   name: '@'
@@ -72,7 +72,7 @@ resource spfRecord 'Microsoft.Network/dnsZones/TXT@2018-05-01' = {
   }
 }
 
-// DMARC nur im Beobachtungsmodus, damit Uebungen zu Mail-Hygiene darauf aufbauen koennen.
+// DMARC only in monitoring mode, so that exercises on mail hygiene can build on it.
 resource dmarcRecord 'Microsoft.Network/dnsZones/TXT@2018-05-01' = {
   parent: zone
   name: '_dmarc'

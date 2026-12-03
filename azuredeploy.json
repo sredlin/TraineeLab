@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.40.2.10011",
-      "templateHash": "16666343444507955646"
+      "templateHash": "14400323206813506256"
     },
     "name": "TraineeLab",
     "description": "Trainee lab of a fictional company in Azure: domain controller, Exchange Server SE and file server on Windows Server 2025 plus a Windows 11 client, fully configured (split DNS, certificate, URLs, mailboxes, sample data)."
@@ -431,104 +431,104 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "13552029680458961718"
+              "templateHash": "7477160316994578998"
             }
           },
           "parameters": {
             "location": {
               "type": "string",
               "metadata": {
-                "description": "Azure-Region."
+                "description": "Azure region."
               }
             },
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "vnetName": {
               "type": "string",
               "metadata": {
-                "description": "Name des virtuellen Netzwerks."
+                "description": "Name of the virtual network."
               }
             },
             "addressPrefix": {
               "type": "string",
               "metadata": {
-                "description": "Adressraum des VNets."
+                "description": "Address space of the VNet."
               }
             },
             "subnets": {
               "type": "array",
               "metadata": {
-                "description": "Subnet-Definitionen. Identisch zur spaeteren DNS-Umstellung (modules/vnet-dns.bicep), damit NSG und Outbound-Einstellung erhalten bleiben."
+                "description": "Subnet definitions. Identical to the later DNS switch (modules/vnet-dns.bicep), so that NSG and outbound setting are kept."
               }
             },
             "nsgName": {
               "type": "string",
               "metadata": {
-                "description": "Name der Network Security Group."
+                "description": "Name of the network security group."
               }
             },
             "exchangePrivateIp": {
               "type": "string",
               "metadata": {
-                "description": "Private IP des Exchange-Servers (Ziel der eingehenden Regeln)."
+                "description": "Private IP of the Exchange server (target of the inbound rules)."
               }
             },
             "allowedRdpSourcePrefix": {
               "type": "string",
               "metadata": {
-                "description": "Quelle fuer RDP (z. B. eigene oeffentliche IP/32)."
+                "description": "Source for RDP (e.g. your own public IP/32)."
               }
             },
             "exchangePublishedSourcePrefix": {
               "type": "string",
               "metadata": {
-                "description": "Quelle fuer HTTP und HTTPS zum Exchange-Server."
+                "description": "Source for HTTP and HTTPS to the Exchange server."
               }
             },
             "smtpSourcePrefix": {
               "type": "string",
               "metadata": {
-                "description": "Quelle fuer SMTP zum Exchange-Server. Getrennt von HTTP/HTTPS, damit eingehende Mails aus dem Internet nicht auch ECP oeffentlich machen."
+                "description": "Source for SMTP to the Exchange server. Separate from HTTP/HTTPS, so that inbound mail from the internet does not also make ECP public."
               }
             },
             "publicIpName": {
               "type": "string",
               "metadata": {
-                "description": "Name der Public IP des Exchange-Servers."
+                "description": "Name of the public IP of the Exchange server."
               }
             },
             "publicIpDnsLabel": {
               "type": "string",
               "metadata": {
-                "description": "DNS-Label der Public IP (<label>.<region>.cloudapp.azure.com)."
+                "description": "DNS label of the public IP (<label>.<region>.cloudapp.azure.com)."
               }
             },
             "deployClient": {
               "type": "bool",
               "metadata": {
-                "description": "Windows-11-Client bereitstellen (eigene Public IP und RDP-Regel)."
+                "description": "Deploy the Windows 11 client (own public IP and RDP rule)."
               }
             },
             "clientPrivateIp": {
               "type": "string",
               "metadata": {
-                "description": "Private IP des Clients (Ziel der RDP-Regel)."
+                "description": "Private IP of the client (target of the RDP rule)."
               }
             },
             "clientPublicIpName": {
               "type": "string",
               "metadata": {
-                "description": "Name der Public IP des Clients."
+                "description": "Name of the public IP of the client."
               }
             },
             "clientPublicIpDnsLabel": {
               "type": "string",
               "metadata": {
-                "description": "DNS-Label der Public IP des Clients."
+                "description": "DNS label of the public IP of the client."
               }
             }
           },
@@ -658,26 +658,26 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "10874061640548870990"
+              "templateHash": "9009561737381647708"
             }
           },
           "parameters": {
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "zoneName": {
               "type": "string",
               "metadata": {
-                "description": "Name der Zone, z. B. abc.lab.example.com."
+                "description": "Name of the zone, e.g. abc.lab.example.com."
               }
             },
             "exchangePublicIp": {
               "type": "string",
               "metadata": {
-                "description": "Oeffentliche IP des Exchange-Servers."
+                "description": "Public IP of the Exchange server."
               }
             }
           },
@@ -821,26 +821,26 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "8894786802684709223"
+              "templateHash": "558019586566207491"
             }
           },
           "parameters": {
             "parentZoneName": {
               "type": "string",
               "metadata": {
-                "description": "Name der uebergeordneten Zone, z. B. lab.example.com."
+                "description": "Name of the parent zone, e.g. lab.example.com."
               }
             },
             "childLabel": {
               "type": "string",
               "metadata": {
-                "description": "Label der Subdomain, z. B. abc."
+                "description": "Label of the subdomain, e.g. abc."
               }
             },
             "nameServers": {
               "type": "array",
               "metadata": {
-                "description": "Nameserver der delegierten Zone."
+                "description": "Name servers of the delegated zone."
               }
             }
           },
@@ -944,87 +944,87 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "2496229206858653572"
+              "templateHash": "5470994545137157255"
             }
           },
           "parameters": {
             "location": {
               "type": "string",
               "metadata": {
-                "description": "Azure-Region."
+                "description": "Azure region."
               }
             },
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "vmName": {
               "type": "string",
               "metadata": {
-                "description": "Name der VM-Ressource."
+                "description": "Name of the VM resource."
               }
             },
             "computerName": {
               "type": "string",
               "maxLength": 15,
               "metadata": {
-                "description": "Windows-Computername (max. 15 Zeichen)."
+                "description": "Windows computer name (max. 15 characters)."
               }
             },
             "vmSize": {
               "type": "string",
               "metadata": {
-                "description": "VM-Groesse."
+                "description": "VM size."
               }
             },
             "subnetId": {
               "type": "string",
               "metadata": {
-                "description": "Subnet-ID."
+                "description": "Subnet ID."
               }
             },
             "privateIp": {
               "type": "string",
               "metadata": {
-                "description": "Statische private IP des DC."
+                "description": "Static private IP of the DC."
               }
             },
             "adminUsername": {
               "type": "string",
               "metadata": {
-                "description": "Lokaler Administrator, wird nach der Heraufstufung zum Domain-Administrator."
+                "description": "Local administrator, becomes the domain administrator after the promotion."
               }
             },
             "adminPassword": {
               "type": "securestring",
               "metadata": {
-                "description": "Passwort des Administrators, zugleich DSRM-Passwort."
+                "description": "Password of the administrator, also the DSRM password."
               }
             },
             "domainName": {
               "type": "string",
               "metadata": {
-                "description": "FQDN der AD-Domain, z. B. abc.internal."
+                "description": "FQDN of the AD domain, e.g. abc.internal."
               }
             },
             "netbiosName": {
               "type": "string",
               "metadata": {
-                "description": "NetBIOS-Name der AD-Domain."
+                "description": "NetBIOS name of the AD domain."
               }
             },
             "publicDomainName": {
               "type": "string",
               "metadata": {
-                "description": "Oeffentliche Domain des Azubis fuer Split DNS, z. B. abc.lab.example.com."
+                "description": "Public domain of the trainee for split DNS, e.g. abc.lab.example.com."
               }
             },
             "exchangeIp": {
               "type": "string",
               "metadata": {
-                "description": "Private IP des Exchange-Servers fuer Split DNS."
+                "description": "Private IP of the Exchange server for split DNS."
               }
             },
             "mode": {
@@ -1035,20 +1035,20 @@
                 "Replica"
               ],
               "metadata": {
-                "description": "Forest = erster DC, legt den Forest an. Replica = weiterer DC in der bestehenden Domain."
+                "description": "Forest = first DC, creates the forest. Replica = another DC in the existing domain."
               }
             },
             "firstDcIp": {
               "type": "string",
               "defaultValue": "",
               "metadata": {
-                "description": "Private IP des ersten DC (nur Modus Replica)."
+                "description": "Private IP of the first DC (mode Replica only)."
               }
             },
             "labLanguage": {
               "type": "string",
               "metadata": {
-                "description": "Sprache der Lab-Daten (de, en): Gebietsschema der VM und Namen der AD-Standorte."
+                "description": "Language of the lab data (de, en): locale of the VM and names of the AD sites."
               }
             }
           },
@@ -1314,105 +1314,105 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "6745452716040185117"
+              "templateHash": "17571222755623359378"
             }
           },
           "parameters": {
             "location": {
               "type": "string",
               "metadata": {
-                "description": "Azure-Region."
+                "description": "Azure region."
               }
             },
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "vmName": {
               "type": "string",
               "metadata": {
-                "description": "Name der VM-Ressource."
+                "description": "Name of the VM resource."
               }
             },
             "computerName": {
               "type": "string",
               "maxLength": 15,
               "metadata": {
-                "description": "Windows-Computername (max. 15 Zeichen)."
+                "description": "Windows computer name (max. 15 characters)."
               }
             },
             "vmSize": {
               "type": "string",
               "metadata": {
-                "description": "VM-Groesse."
+                "description": "VM size."
               }
             },
             "subnetId": {
               "type": "string",
               "metadata": {
-                "description": "Subnet-ID."
+                "description": "Subnet ID."
               }
             },
             "privateIp": {
               "type": "string",
               "metadata": {
-                "description": "Statische private IP des Exchange-Servers."
+                "description": "Static private IP of the Exchange server."
               }
             },
             "publicIpId": {
               "type": "string",
               "metadata": {
-                "description": "ID der Public IP."
+                "description": "ID of the public IP."
               }
             },
             "adminUsername": {
               "type": "string",
               "metadata": {
-                "description": "Lokaler Administrator."
+                "description": "Local administrator."
               }
             },
             "adminPassword": {
               "type": "securestring",
               "metadata": {
-                "description": "Passwort des lokalen Administrators."
+                "description": "Password of the local administrator."
               }
             },
             "publicDomainName": {
               "type": "string",
               "metadata": {
-                "description": "Oeffentliche Domain des Azubis, z. B. abc.lab.example.com (zugleich Name der DNS-Zone)."
+                "description": "Public domain of the trainee, e.g. abc.lab.example.com (also the name of the DNS zone)."
               }
             },
             "exchangeIsoUri": {
               "type": "string",
               "metadata": {
-                "description": "Download-URL des Exchange-Server-SE-ISO."
+                "description": "Download URL of the Exchange Server SE ISO."
               }
             },
             "exchangeIsoSha256": {
               "type": "string",
               "metadata": {
-                "description": "SHA256 des Exchange-ISO, leer = keine Pruefung."
+                "description": "SHA256 of the Exchange ISO, empty = no check."
               }
             },
             "enableLetsEncrypt": {
               "type": "bool",
               "metadata": {
-                "description": "Let's-Encrypt-Zertifikat ueber die Managed Identity anfordern."
+                "description": "Request a Let's Encrypt certificate through the managed identity."
               }
             },
             "letsEncryptStaging": {
               "type": "bool",
               "metadata": {
-                "description": "Let's-Encrypt-Staging (Test-CA) statt Produktion verwenden."
+                "description": "Use Let's Encrypt staging (test CA) instead of production."
               }
             },
             "labLanguage": {
               "type": "string",
               "metadata": {
-                "description": "Sprache der Lab-Daten (de, en): Gebietsschema der VM."
+                "description": "Language of the lab data (de, en): locale of the VM."
               }
             }
           },
@@ -1652,87 +1652,87 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "2496229206858653572"
+              "templateHash": "5470994545137157255"
             }
           },
           "parameters": {
             "location": {
               "type": "string",
               "metadata": {
-                "description": "Azure-Region."
+                "description": "Azure region."
               }
             },
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "vmName": {
               "type": "string",
               "metadata": {
-                "description": "Name der VM-Ressource."
+                "description": "Name of the VM resource."
               }
             },
             "computerName": {
               "type": "string",
               "maxLength": 15,
               "metadata": {
-                "description": "Windows-Computername (max. 15 Zeichen)."
+                "description": "Windows computer name (max. 15 characters)."
               }
             },
             "vmSize": {
               "type": "string",
               "metadata": {
-                "description": "VM-Groesse."
+                "description": "VM size."
               }
             },
             "subnetId": {
               "type": "string",
               "metadata": {
-                "description": "Subnet-ID."
+                "description": "Subnet ID."
               }
             },
             "privateIp": {
               "type": "string",
               "metadata": {
-                "description": "Statische private IP des DC."
+                "description": "Static private IP of the DC."
               }
             },
             "adminUsername": {
               "type": "string",
               "metadata": {
-                "description": "Lokaler Administrator, wird nach der Heraufstufung zum Domain-Administrator."
+                "description": "Local administrator, becomes the domain administrator after the promotion."
               }
             },
             "adminPassword": {
               "type": "securestring",
               "metadata": {
-                "description": "Passwort des Administrators, zugleich DSRM-Passwort."
+                "description": "Password of the administrator, also the DSRM password."
               }
             },
             "domainName": {
               "type": "string",
               "metadata": {
-                "description": "FQDN der AD-Domain, z. B. abc.internal."
+                "description": "FQDN of the AD domain, e.g. abc.internal."
               }
             },
             "netbiosName": {
               "type": "string",
               "metadata": {
-                "description": "NetBIOS-Name der AD-Domain."
+                "description": "NetBIOS name of the AD domain."
               }
             },
             "publicDomainName": {
               "type": "string",
               "metadata": {
-                "description": "Oeffentliche Domain des Azubis fuer Split DNS, z. B. abc.lab.example.com."
+                "description": "Public domain of the trainee for split DNS, e.g. abc.lab.example.com."
               }
             },
             "exchangeIp": {
               "type": "string",
               "metadata": {
-                "description": "Private IP des Exchange-Servers fuer Split DNS."
+                "description": "Private IP of the Exchange server for split DNS."
               }
             },
             "mode": {
@@ -1743,20 +1743,20 @@
                 "Replica"
               ],
               "metadata": {
-                "description": "Forest = erster DC, legt den Forest an. Replica = weiterer DC in der bestehenden Domain."
+                "description": "Forest = first DC, creates the forest. Replica = another DC in the existing domain."
               }
             },
             "firstDcIp": {
               "type": "string",
               "defaultValue": "",
               "metadata": {
-                "description": "Private IP des ersten DC (nur Modus Replica)."
+                "description": "Private IP of the first DC (mode Replica only)."
               }
             },
             "labLanguage": {
               "type": "string",
               "metadata": {
-                "description": "Sprache der Lab-Daten (de, en): Gebietsschema der VM und Namen der AD-Standorte."
+                "description": "Language of the lab data (de, en): locale of the VM and names of the AD sites."
               }
             }
           },
@@ -2008,74 +2008,74 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "12852146919314295561"
+              "templateHash": "12621970432285103053"
             }
           },
           "parameters": {
             "location": {
               "type": "string",
               "metadata": {
-                "description": "Azure-Region."
+                "description": "Azure region."
               }
             },
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "vmName": {
               "type": "string",
               "metadata": {
-                "description": "Name der VM des ersten DC (fuehrt die Pruefung aus)."
+                "description": "Name of the VM of the first DC (runs the check)."
               }
             },
             "domainName": {
               "type": "string",
               "metadata": {
-                "description": "FQDN der AD-Domain."
+                "description": "FQDN of the AD domain."
               }
             },
             "netbiosName": {
               "type": "string",
               "metadata": {
-                "description": "NetBIOS-Name der AD-Domain."
+                "description": "NetBIOS name of the AD domain."
               }
             },
             "adminUsername": {
               "type": "string",
               "metadata": {
-                "description": "Domain-Administrator."
+                "description": "Domain administrator."
               }
             },
             "adminPassword": {
               "type": "securestring",
               "metadata": {
-                "description": "Passwort des Domain-Administrators."
+                "description": "Password of the domain administrator."
               }
             },
             "secondDcComputerName": {
               "type": "string",
               "metadata": {
-                "description": "Computername des zweiten DC."
+                "description": "Computer name of the second DC."
               }
             },
             "secondDcIp": {
               "type": "string",
               "metadata": {
-                "description": "Private IP des zweiten DC."
+                "description": "Private IP of the second DC."
               }
             },
             "publicDomainName": {
               "type": "string",
               "metadata": {
-                "description": "Oeffentliche Domain des Azubis (Split DNS)."
+                "description": "Public domain of the trainee (split DNS)."
               }
             },
             "exchangeIp": {
               "type": "string",
               "metadata": {
-                "description": "Private IP des Exchange-Servers (Split DNS)."
+                "description": "Private IP of the Exchange server (split DNS)."
               }
             }
           },
@@ -2176,44 +2176,44 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "9414343137450066492"
+              "templateHash": "5851419942711626535"
             }
           },
           "parameters": {
             "location": {
               "type": "string",
               "metadata": {
-                "description": "Azure-Region."
+                "description": "Azure region."
               }
             },
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "vnetName": {
               "type": "string",
               "metadata": {
-                "description": "Name des virtuellen Netzwerks."
+                "description": "Name of the virtual network."
               }
             },
             "addressPrefix": {
               "type": "string",
               "metadata": {
-                "description": "Adressraum des VNets."
+                "description": "Address space of the VNet."
               }
             },
             "subnets": {
               "type": "array",
               "metadata": {
-                "description": "Subnet-Definitionen (identisch zu modules/network.bicep)."
+                "description": "Subnet definitions (identical to modules/network.bicep)."
               }
             },
             "dnsServers": {
               "type": "array",
               "metadata": {
-                "description": "DNS-Server fuer das VNet."
+                "description": "DNS servers for the VNet."
               }
             }
           },
@@ -2308,113 +2308,113 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "18121062256961296143"
+              "templateHash": "16963801750750715985"
             }
           },
           "parameters": {
             "location": {
               "type": "string",
               "metadata": {
-                "description": "Azure-Region."
+                "description": "Azure region."
               }
             },
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "vmName": {
               "type": "string",
               "metadata": {
-                "description": "Name der bestehenden Exchange-VM."
+                "description": "Name of the existing Exchange VM."
               }
             },
             "adminUsername": {
               "type": "string",
               "metadata": {
-                "description": "Domain-Administrator (ohne Domain-Praefix)."
+                "description": "Domain administrator (without domain prefix)."
               }
             },
             "adminPassword": {
               "type": "securestring",
               "metadata": {
-                "description": "Passwort des Domain-Administrators."
+                "description": "Password of the domain administrator."
               }
             },
             "labUserPassword": {
               "type": "securestring",
               "metadata": {
-                "description": "Passwort der Lab-Benutzer."
+                "description": "Password of the lab users."
               }
             },
             "domainName": {
               "type": "string",
               "metadata": {
-                "description": "FQDN der AD-Domain."
+                "description": "FQDN of the AD domain."
               }
             },
             "netbiosName": {
               "type": "string",
               "metadata": {
-                "description": "NetBIOS-Name der AD-Domain."
+                "description": "NetBIOS name of the AD domain."
               }
             },
             "publicDomainName": {
               "type": "string",
               "metadata": {
-                "description": "Oeffentliche Domain des Azubis."
+                "description": "Public domain of the trainee."
               }
             },
             "companyOu": {
               "type": "string",
               "metadata": {
-                "description": "Name der Firmen-OU, z. B. LEARN-abc."
+                "description": "Name of the company OU, e.g. LEARN-abc."
               }
             },
             "dcComputerName": {
               "type": "string",
               "metadata": {
-                "description": "Computername des Domain Controllers."
+                "description": "Computer name of the domain controller."
               }
             },
             "secondDcComputerName": {
               "type": "string",
               "defaultValue": "",
               "metadata": {
-                "description": "Computername des optionalen zweiten DC. Leer = kein zweiter DC."
+                "description": "Computer name of the optional second DC. Empty = no second DC."
               }
             },
             "clientComputerName": {
               "type": "string",
               "defaultValue": "",
               "metadata": {
-                "description": "Computername des optionalen Windows-11-Clients, wird in die Client-OU verschoben. Leer = kein Client."
+                "description": "Computer name of the optional Windows 11 client, moved into the client OU. Empty = no client."
               }
             },
             "fileServerComputerName": {
               "type": "string",
               "defaultValue": "",
               "metadata": {
-                "description": "Computername des optionalen Fileservers, nur fuer Lab-Info.txt. Leer = kein Fileserver."
+                "description": "Computer name of the optional file server, only for Lab-Info.txt. Empty = no file server."
               }
             },
             "labLanguage": {
               "type": "string",
               "metadata": {
-                "description": "Sprache der Lab-Daten (de, en): Benutzer und Empfaenger, Postfachsprache, Lab-Info.txt."
+                "description": "Language of the lab data (de, en): users and recipients, mailbox language, Lab-Info.txt."
               }
             },
             "dcIp": {
               "type": "string",
               "metadata": {
-                "description": "Private IP des Domain Controllers."
+                "description": "Private IP of the domain controller."
               }
             },
             "exchangeIp": {
               "type": "string",
               "metadata": {
-                "description": "Private IP des Exchange-Servers."
+                "description": "Private IP of the Exchange server."
               }
             }
           },
@@ -2617,99 +2617,99 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "14342274230180885305"
+              "templateHash": "17058746296697624559"
             }
           },
           "parameters": {
             "location": {
               "type": "string",
               "metadata": {
-                "description": "Azure-Region."
+                "description": "Azure region."
               }
             },
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "vmName": {
               "type": "string",
               "metadata": {
-                "description": "Name der VM-Ressource."
+                "description": "Name of the VM resource."
               }
             },
             "computerName": {
               "type": "string",
               "maxLength": 15,
               "metadata": {
-                "description": "Windows-Computername (max. 15 Zeichen)."
+                "description": "Windows computer name (max. 15 characters)."
               }
             },
             "vmSize": {
               "type": "string",
               "metadata": {
-                "description": "VM-Groesse."
+                "description": "VM size."
               }
             },
             "subnetId": {
               "type": "string",
               "metadata": {
-                "description": "Subnet-ID."
+                "description": "Subnet ID."
               }
             },
             "privateIp": {
               "type": "string",
               "metadata": {
-                "description": "Statische private IP des Clients."
+                "description": "Static private IP of the client."
               }
             },
             "publicIpId": {
               "type": "string",
               "metadata": {
-                "description": "ID der Public IP."
+                "description": "ID of the public IP."
               }
             },
             "adminUsername": {
               "type": "string",
               "metadata": {
-                "description": "Lokaler Administrator."
+                "description": "Local administrator."
               }
             },
             "adminPassword": {
               "type": "securestring",
               "metadata": {
-                "description": "Passwort des lokalen Administrators."
+                "description": "Password of the local administrator."
               }
             },
             "imageSku": {
               "type": "string",
               "metadata": {
-                "description": "SKU des Windows-11-Images (Publisher MicrosoftWindowsDesktop, Offer windows-11)."
+                "description": "SKU of the Windows 11 image (publisher MicrosoftWindowsDesktop, offer windows-11)."
               }
             },
             "officeProductId": {
               "type": "string",
               "metadata": {
-                "description": "Produkt-ID der Microsoft 365 Apps fuer das Office Deployment Tool."
+                "description": "Product ID of Microsoft 365 Apps for the Office Deployment Tool."
               }
             },
             "installRemoteDesktopManager": {
               "type": "bool",
               "metadata": {
-                "description": "Devolutions Remote Desktop Manager mit .NET Desktop Runtime, PowerShell 7 und RDM-Modul installieren."
+                "description": "Install Devolutions Remote Desktop Manager with .NET Desktop Runtime, PowerShell 7 and the RDM module."
               }
             },
             "wingetPackages": {
               "type": "array",
               "metadata": {
-                "description": "winget-Paket-IDs, die maschinenweit installiert und taeglich aktualisiert werden."
+                "description": "winget package IDs that are installed machine-wide and updated daily."
               }
             },
             "labLanguage": {
               "type": "string",
               "metadata": {
-                "description": "Sprache der Lab-Daten (de, en): Sprachpaket, Formate, Office-Sprache."
+                "description": "Language of the lab data (de, en): language pack, formats, Office language."
               }
             }
           },
@@ -2902,100 +2902,100 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "10734420474140594755"
+              "templateHash": "9575662023193742475"
             }
           },
           "parameters": {
             "location": {
               "type": "string",
               "metadata": {
-                "description": "Azure-Region."
+                "description": "Azure region."
               }
             },
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "vmName": {
               "type": "string",
               "metadata": {
-                "description": "Name der bestehenden Client-VM."
+                "description": "Name of the existing client VM."
               }
             },
             "adminUsername": {
               "type": "string",
               "metadata": {
-                "description": "Domain-Administrator (ohne Domain-Praefix)."
+                "description": "Domain administrator (without domain prefix)."
               }
             },
             "adminPassword": {
               "type": "securestring",
               "metadata": {
-                "description": "Passwort des Domain-Administrators."
+                "description": "Password of the domain administrator."
               }
             },
             "domainName": {
               "type": "string",
               "metadata": {
-                "description": "FQDN der AD-Domain."
+                "description": "FQDN of the AD domain."
               }
             },
             "netbiosName": {
               "type": "string",
               "metadata": {
-                "description": "NetBIOS-Name der AD-Domain."
+                "description": "NetBIOS name of the AD domain."
               }
             },
             "publicDomainName": {
               "type": "string",
               "metadata": {
-                "description": "Oeffentliche Domain des Azubis."
+                "description": "Public domain of the trainee."
               }
             },
             "dcIp": {
               "type": "string",
               "metadata": {
-                "description": "Private IP des ersten Domain Controllers."
+                "description": "Private IP of the first domain controller."
               }
             },
             "exchangeIp": {
               "type": "string",
               "metadata": {
-                "description": "Private IP des Exchange-Servers."
+                "description": "Private IP of the Exchange server."
               }
             },
             "dcComputerName": {
               "type": "string",
               "metadata": {
-                "description": "Computername des ersten Domain Controllers (Verbindung im Remote Desktop Manager)."
+                "description": "Computer name of the first domain controller (connection in Remote Desktop Manager)."
               }
             },
             "secondDcComputerName": {
               "type": "string",
               "defaultValue": "",
               "metadata": {
-                "description": "Computername des zweiten Domain Controllers. Leer = kein DC02."
+                "description": "Computer name of the second domain controller. Empty = no DC02."
               }
             },
             "exchangeComputerName": {
               "type": "string",
               "metadata": {
-                "description": "Computername des Exchange-Servers (Verbindung im Remote Desktop Manager)."
+                "description": "Computer name of the Exchange server (connection in Remote Desktop Manager)."
               }
             },
             "fileServerComputerName": {
               "type": "string",
               "defaultValue": "",
               "metadata": {
-                "description": "Computername des optionalen Fileservers fuer Lab-Info.txt und Remote Desktop Manager. Leer = kein Fileserver."
+                "description": "Computer name of the optional file server for Lab-Info.txt and Remote Desktop Manager. Empty = no file server."
               }
             },
             "labLanguage": {
               "type": "string",
               "metadata": {
-                "description": "Sprache der Lab-Daten (de, en): Lab-Info.txt."
+                "description": "Language of the lab data (de, en): Lab-Info.txt."
               }
             }
           },
@@ -3183,97 +3183,97 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "2857767573681825566"
+              "templateHash": "9284251754493205952"
             }
           },
           "parameters": {
             "location": {
               "type": "string",
               "metadata": {
-                "description": "Azure-Region."
+                "description": "Azure region."
               }
             },
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "vmName": {
               "type": "string",
               "metadata": {
-                "description": "Name der VM-Ressource."
+                "description": "Name of the VM resource."
               }
             },
             "computerName": {
               "type": "string",
               "maxLength": 15,
               "metadata": {
-                "description": "Windows-Computername (max. 15 Zeichen)."
+                "description": "Windows computer name (max. 15 characters)."
               }
             },
             "vmSize": {
               "type": "string",
               "metadata": {
-                "description": "VM-Groesse."
+                "description": "VM size."
               }
             },
             "subnetId": {
               "type": "string",
               "metadata": {
-                "description": "Subnet-ID."
+                "description": "Subnet ID."
               }
             },
             "privateIp": {
               "type": "string",
               "metadata": {
-                "description": "Statische private IP des Fileservers."
+                "description": "Static private IP of the file server."
               }
             },
             "adminUsername": {
               "type": "string",
               "metadata": {
-                "description": "Lokaler Administrator."
+                "description": "Local administrator."
               }
             },
             "adminPassword": {
               "type": "securestring",
               "metadata": {
-                "description": "Passwort des lokalen Administrators."
+                "description": "Password of the local administrator."
               }
             },
             "dataDiskSizeGB": {
               "type": "int",
               "defaultValue": 256,
               "metadata": {
-                "description": "Groesse der Datendisk in GB."
+                "description": "Size of the data disk in GB."
               }
             },
             "sampleDataPercent": {
               "type": "int",
               "defaultValue": 90,
               "metadata": {
-                "description": "Umfang der Beispieldokumente in Prozent der Datendisk, 0 = keine."
+                "description": "Amount of sample documents in percent of the data disk, 0 = none."
               }
             },
             "sampleTimeBudgetMinutes": {
               "type": "int",
               "defaultValue": 60,
               "metadata": {
-                "description": "Zeitbudget des Generators im Deployment in Minuten. Danach setzt ein Task im Hintergrund fort."
+                "description": "Time budget of the generator in the deployment in minutes. After that a background task continues."
               }
             },
             "finalVmSize": {
               "type": "string",
               "defaultValue": "",
               "metadata": {
-                "description": "Dauergroesse nach den Beispieldokumenten, leer = Groesse bleibt. Die VM verkleinert sich selbst (Resize-FileServer.ps1)."
+                "description": "Permanent size after the sample documents, empty = size stays. The VM shrinks itself (Resize-FileServer.ps1)."
               }
             },
             "labLanguage": {
               "type": "string",
               "metadata": {
-                "description": "Sprache der Lab-Daten (de, en): Gebietsschema, Lab-Daten und Textkorpus der Beispieldokumente."
+                "description": "Language of the lab data (de, en): locale, lab data and text corpus of the sample documents."
               }
             }
           },
@@ -3553,100 +3553,100 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "2673888740988358275"
+              "templateHash": "10147645384808456112"
             }
           },
           "parameters": {
             "location": {
               "type": "string",
               "metadata": {
-                "description": "Azure-Region."
+                "description": "Azure region."
               }
             },
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "vmName": {
               "type": "string",
               "metadata": {
-                "description": "Name der bestehenden Fileserver-VM."
+                "description": "Name of the existing file server VM."
               }
             },
             "adminUsername": {
               "type": "string",
               "metadata": {
-                "description": "Domain-Administrator (ohne Domain-Praefix)."
+                "description": "Domain administrator (without domain prefix)."
               }
             },
             "adminPassword": {
               "type": "securestring",
               "metadata": {
-                "description": "Passwort des Domain-Administrators."
+                "description": "Password of the domain administrator."
               }
             },
             "domainName": {
               "type": "string",
               "metadata": {
-                "description": "FQDN der AD-Domain."
+                "description": "FQDN of the AD domain."
               }
             },
             "netbiosName": {
               "type": "string",
               "metadata": {
-                "description": "NetBIOS-Name der AD-Domain."
+                "description": "NetBIOS name of the AD domain."
               }
             },
             "publicDomainName": {
               "type": "string",
               "metadata": {
-                "description": "Oeffentliche Domain des Azubis."
+                "description": "Public domain of the trainee."
               }
             },
             "companyOu": {
               "type": "string",
               "metadata": {
-                "description": "Name der Firmen-OU, z. B. LEARN-abc."
+                "description": "Name of the company OU, e.g. LEARN-abc."
               }
             },
             "dcComputerName": {
               "type": "string",
               "metadata": {
-                "description": "Computername des ersten Domain Controllers (Ziel aller AD-Aufrufe)."
+                "description": "Computer name of the first domain controller (target of all AD calls)."
               }
             },
             "dcIp": {
               "type": "string",
               "metadata": {
-                "description": "Private IP des ersten Domain Controllers."
+                "description": "Private IP of the first domain controller."
               }
             },
             "exchangeIp": {
               "type": "string",
               "metadata": {
-                "description": "Private IP des Exchange-Servers."
+                "description": "Private IP of the Exchange server."
               }
             },
             "finalVmSize": {
               "type": "string",
               "defaultValue": "",
               "metadata": {
-                "description": "Dauergroesse der VM nach den Beispieldokumenten, leer = Groesse bleibt."
+                "description": "Permanent size of the VM after the sample documents, empty = size stays."
               }
             },
             "waitForSampleDocuments": {
               "type": "bool",
               "defaultValue": true,
               "metadata": {
-                "description": "Verkleinern erst nach fertigen Beispieldokumenten."
+                "description": "Shrink only after the sample documents are done."
               }
             },
             "labLanguage": {
               "type": "string",
               "metadata": {
-                "description": "Sprache der Lab-Daten (de, en): Lab-Info.txt."
+                "description": "Language of the lab data (de, en): Lab-Info.txt."
               }
             }
           },
@@ -3851,26 +3851,26 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "1483536708547219216"
+              "templateHash": "13073041673345225139"
             }
           },
           "parameters": {
             "location": {
               "type": "string",
               "metadata": {
-                "description": "Azure-Region."
+                "description": "Azure region."
               }
             },
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "vmNames": {
               "type": "array",
               "metadata": {
-                "description": "Namen der DC-VMs."
+                "description": "Names of the DC VMs."
               }
             }
           },
@@ -3947,26 +3947,26 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "10804195690630240100"
+              "templateHash": "10086786017449946742"
             }
           },
           "parameters": {
             "location": {
               "type": "string",
               "metadata": {
-                "description": "Azure-Region."
+                "description": "Azure region."
               }
             },
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "vmName": {
               "type": "string",
               "metadata": {
-                "description": "Name der bestehenden VM."
+                "description": "Name of the existing VM."
               }
             },
             "shutdownTime": {
@@ -3974,13 +3974,13 @@
               "minLength": 4,
               "maxLength": 4,
               "metadata": {
-                "description": "Uhrzeit des Herunterfahrens im Format HHmm (Zeitzone timeZoneId)."
+                "description": "Time of the shutdown in the format HHmm (time zone timeZoneId)."
               }
             },
             "timeZoneId": {
               "type": "string",
               "metadata": {
-                "description": "Windows-Zeitzonen-ID der Uhrzeit, z. B. W. Europe Standard Time. Die Sommerzeit rechnet Azure mit."
+                "description": "Windows time zone ID of the time, e.g. W. Europe Standard Time. Azure takes daylight saving time into account."
               }
             }
           },
@@ -4046,26 +4046,26 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "10804195690630240100"
+              "templateHash": "10086786017449946742"
             }
           },
           "parameters": {
             "location": {
               "type": "string",
               "metadata": {
-                "description": "Azure-Region."
+                "description": "Azure region."
               }
             },
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "vmName": {
               "type": "string",
               "metadata": {
-                "description": "Name der bestehenden VM."
+                "description": "Name of the existing VM."
               }
             },
             "shutdownTime": {
@@ -4073,13 +4073,13 @@
               "minLength": 4,
               "maxLength": 4,
               "metadata": {
-                "description": "Uhrzeit des Herunterfahrens im Format HHmm (Zeitzone timeZoneId)."
+                "description": "Time of the shutdown in the format HHmm (time zone timeZoneId)."
               }
             },
             "timeZoneId": {
               "type": "string",
               "metadata": {
-                "description": "Windows-Zeitzonen-ID der Uhrzeit, z. B. W. Europe Standard Time. Die Sommerzeit rechnet Azure mit."
+                "description": "Windows time zone ID of the time, e.g. W. Europe Standard Time. Azure takes daylight saving time into account."
               }
             }
           },
@@ -4145,26 +4145,26 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "10804195690630240100"
+              "templateHash": "10086786017449946742"
             }
           },
           "parameters": {
             "location": {
               "type": "string",
               "metadata": {
-                "description": "Azure-Region."
+                "description": "Azure region."
               }
             },
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "vmName": {
               "type": "string",
               "metadata": {
-                "description": "Name der bestehenden VM."
+                "description": "Name of the existing VM."
               }
             },
             "shutdownTime": {
@@ -4172,13 +4172,13 @@
               "minLength": 4,
               "maxLength": 4,
               "metadata": {
-                "description": "Uhrzeit des Herunterfahrens im Format HHmm (Zeitzone timeZoneId)."
+                "description": "Time of the shutdown in the format HHmm (time zone timeZoneId)."
               }
             },
             "timeZoneId": {
               "type": "string",
               "metadata": {
-                "description": "Windows-Zeitzonen-ID der Uhrzeit, z. B. W. Europe Standard Time. Die Sommerzeit rechnet Azure mit."
+                "description": "Windows time zone ID of the time, e.g. W. Europe Standard Time. Azure takes daylight saving time into account."
               }
             }
           },
@@ -4244,26 +4244,26 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "10804195690630240100"
+              "templateHash": "10086786017449946742"
             }
           },
           "parameters": {
             "location": {
               "type": "string",
               "metadata": {
-                "description": "Azure-Region."
+                "description": "Azure region."
               }
             },
             "tags": {
               "type": "object",
               "metadata": {
-                "description": "Tags fuer alle Ressourcen."
+                "description": "Tags for all resources."
               }
             },
             "vmName": {
               "type": "string",
               "metadata": {
-                "description": "Name der bestehenden VM."
+                "description": "Name of the existing VM."
               }
             },
             "shutdownTime": {
@@ -4271,13 +4271,13 @@
               "minLength": 4,
               "maxLength": 4,
               "metadata": {
-                "description": "Uhrzeit des Herunterfahrens im Format HHmm (Zeitzone timeZoneId)."
+                "description": "Time of the shutdown in the format HHmm (time zone timeZoneId)."
               }
             },
             "timeZoneId": {
               "type": "string",
               "metadata": {
-                "description": "Windows-Zeitzonen-ID der Uhrzeit, z. B. W. Europe Standard Time. Die Sommerzeit rechnet Azure mit."
+                "description": "Windows time zone ID of the time, e.g. W. Europe Standard Time. Azure takes daylight saving time into account."
               }
             }
           },

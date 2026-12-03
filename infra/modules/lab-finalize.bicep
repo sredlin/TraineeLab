@@ -1,13 +1,13 @@
-// Abschluss des Deployments: Erst wenn Exchange, Client und Fileserver fertig sind, starten die DCs ihren
-// einmaligen Update-Lauf. Dessen Neustarts treffen so keine VM mehr, die gerade beitritt oder sich einrichtet.
+// End of the deployment: only when Exchange, client and file server are done do the DCs start their
+// one-time update run. Its restarts thus no longer hit a VM that is joining or being set up.
 
-@description('Azure-Region.')
+@description('Azure region.')
 param location string
 
-@description('Tags fuer alle Ressourcen.')
+@description('Tags for all resources.')
 param tags object
 
-@description('Namen der DC-VMs.')
+@description('Names of the DC VMs.')
 param vmNames array
 
 resource vms 'Microsoft.Compute/virtualMachines@2025-04-01' existing = [for name in vmNames: {

@@ -1,52 +1,52 @@
-// Windows-11-Client (Domaenenbeitritt): Warten auf den DC, Beitritt, Nacharbeiten (RDP fuer Lab-Benutzer,
-// Lab-Info, Verbindungen im Remote Desktop Manager). Eigenes Modul, damit es erst nach DC-Aufbau und
-// DNS-Umstellung des VNets startet.
-// Die Exchange-Installation verschiebt den Computer anschliessend in die Client-OU der Lab-Struktur.
+// Windows 11 client (domain join): wait for the DC, join, follow-up work (RDP for lab users,
+// Lab-Info, connections in Remote Desktop Manager). Own module, so that it starts only after the DC build and
+// the DNS switch of the VNet.
+// The Exchange installation then moves the computer into the client OU of the lab structure.
 
-@description('Azure-Region.')
+@description('Azure region.')
 param location string
 
-@description('Tags fuer alle Ressourcen.')
+@description('Tags for all resources.')
 param tags object
 
-@description('Name der bestehenden Client-VM.')
+@description('Name of the existing client VM.')
 param vmName string
 
-@description('Domain-Administrator (ohne Domain-Praefix).')
+@description('Domain administrator (without domain prefix).')
 param adminUsername string
 
-@description('Passwort des Domain-Administrators.')
+@description('Password of the domain administrator.')
 @secure()
 param adminPassword string
 
-@description('FQDN der AD-Domain.')
+@description('FQDN of the AD domain.')
 param domainName string
 
-@description('NetBIOS-Name der AD-Domain.')
+@description('NetBIOS name of the AD domain.')
 param netbiosName string
 
-@description('Oeffentliche Domain des Azubis.')
+@description('Public domain of the trainee.')
 param publicDomainName string
 
-@description('Private IP des ersten Domain Controllers.')
+@description('Private IP of the first domain controller.')
 param dcIp string
 
-@description('Private IP des Exchange-Servers.')
+@description('Private IP of the Exchange server.')
 param exchangeIp string
 
-@description('Computername des ersten Domain Controllers (Verbindung im Remote Desktop Manager).')
+@description('Computer name of the first domain controller (connection in Remote Desktop Manager).')
 param dcComputerName string
 
-@description('Computername des zweiten Domain Controllers. Leer = kein DC02.')
+@description('Computer name of the second domain controller. Empty = no DC02.')
 param secondDcComputerName string = ''
 
-@description('Computername des Exchange-Servers (Verbindung im Remote Desktop Manager).')
+@description('Computer name of the Exchange server (connection in Remote Desktop Manager).')
 param exchangeComputerName string
 
-@description('Computername des optionalen Fileservers fuer Lab-Info.txt und Remote Desktop Manager. Leer = kein Fileserver.')
+@description('Computer name of the optional file server for Lab-Info.txt and Remote Desktop Manager. Empty = no file server.')
 param fileServerComputerName string = ''
 
-@description('Sprache der Lab-Daten (de, en): Lab-Info.txt.')
+@description('Language of the lab data (de, en): Lab-Info.txt.')
 param labLanguage string
 
 resource vm 'Microsoft.Compute/virtualMachines@2025-04-01' existing = {
@@ -112,7 +112,7 @@ resource joinDomain 'Microsoft.Compute/virtualMachines/extensions@2025-04-01' = 
     autoUpgradeMinorVersion: true
     settings: {
       Name: domainName
-      // UPN-Format: NETBIOS\Benutzer scheitert von Rechnern ausserhalb der Domain.
+      // UPN format: NETBIOS\user fails from computers outside the domain.
       User: '${adminUsername}@${domainName}'
       Restart: 'true'
       Options: 3
@@ -126,8 +126,8 @@ resource joinDomain 'Microsoft.Compute/virtualMachines/extensions@2025-04-01' = 
   ]
 }
 
-// Die Extension startet die VM erst nach ihrer Erfolgsmeldung neu. Dieser Run Command darf vom Neustart
-// abgebrochen werden (kein Deployment-Fehler), damit der naechste Run Command sicher erst danach startet.
+// The extension restarts the VM only after its success message. This Run Command may be aborted by the restart
+// (no deployment error), so that the next Run Command surely starts only afterwards.
 resource waitJoinReboot 'Microsoft.Compute/virtualMachines/runCommands@2025-04-01' = {
   parent: vm
   name: 'Wait-DomainJoinReboot'
@@ -155,7 +155,7 @@ resource completeClient 'Microsoft.Compute/virtualMachines/runCommands@2025-04-0
     source: {
       script: loadTextContent('../../scripts/Initialize-LabClient.ps1')
     }
-    // Leere Werte wuerden als Parameter ohne Argument uebergeben, daher optionale Werte nur bei Bedarf.
+    // Empty values would be passed as parameters without an argument, so optional values only when needed.
     parameters: concat([
       {
         name: 'Phase'
@@ -200,7 +200,7 @@ resource completeClient 'Microsoft.Compute/virtualMachines/runCommands@2025-04-0
         value: fileServerComputerName
       }
     ])
-    // Fuer die Verbindungen im Remote Desktop Manager (Domain-Admin, fuer alle Benutzer am Client).
+    // For the connections in Remote Desktop Manager (domain admin, for all users on the client).
     protectedParameters: [
       {
         name: 'AdminPasswordB64'

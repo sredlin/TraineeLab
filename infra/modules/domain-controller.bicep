@@ -1,60 +1,60 @@
-// Domain Controller: Windows Server 2025, statische IP, keine Public IP,
-// NTDS/SYSVOL auf eigener Datendisk mit Host-Cache None (Microsoft-Empfehlung fuer AD DS in Azure).
-// Modus 'Forest' legt den Forest an (erster DC), Modus 'Replica' stuft einen weiteren DC in die
-// bestehende Domain herauf und wartet dafuer zuerst auf den ersten DC.
+// Domain controller: Windows Server 2025, static IP, no public IP,
+// NTDS/SYSVOL on its own data disk with host cache None (Microsoft recommendation for AD DS in Azure).
+// Mode 'Forest' creates the forest (first DC), mode 'Replica' promotes another DC into the
+// existing domain and first waits for the first DC.
 
-@description('Azure-Region.')
+@description('Azure region.')
 param location string
 
-@description('Tags fuer alle Ressourcen.')
+@description('Tags for all resources.')
 param tags object
 
-@description('Name der VM-Ressource.')
+@description('Name of the VM resource.')
 param vmName string
 
-@description('Windows-Computername (max. 15 Zeichen).')
+@description('Windows computer name (max. 15 characters).')
 @maxLength(15)
 param computerName string
 
-@description('VM-Groesse.')
+@description('VM size.')
 param vmSize string
 
-@description('Subnet-ID.')
+@description('Subnet ID.')
 param subnetId string
 
-@description('Statische private IP des DC.')
+@description('Static private IP of the DC.')
 param privateIp string
 
-@description('Lokaler Administrator, wird nach der Heraufstufung zum Domain-Administrator.')
+@description('Local administrator, becomes the domain administrator after the promotion.')
 param adminUsername string
 
-@description('Passwort des Administrators, zugleich DSRM-Passwort.')
+@description('Password of the administrator, also the DSRM password.')
 @secure()
 param adminPassword string
 
-@description('FQDN der AD-Domain, z. B. abc.internal.')
+@description('FQDN of the AD domain, e.g. abc.internal.')
 param domainName string
 
-@description('NetBIOS-Name der AD-Domain.')
+@description('NetBIOS name of the AD domain.')
 param netbiosName string
 
-@description('Oeffentliche Domain des Azubis fuer Split DNS, z. B. abc.lab.example.com.')
+@description('Public domain of the trainee for split DNS, e.g. abc.lab.example.com.')
 param publicDomainName string
 
-@description('Private IP des Exchange-Servers fuer Split DNS.')
+@description('Private IP of the Exchange server for split DNS.')
 param exchangeIp string
 
-@description('Forest = erster DC, legt den Forest an. Replica = weiterer DC in der bestehenden Domain.')
+@description('Forest = first DC, creates the forest. Replica = another DC in the existing domain.')
 @allowed([
   'Forest'
   'Replica'
 ])
 param mode string = 'Forest'
 
-@description('Private IP des ersten DC (nur Modus Replica).')
+@description('Private IP of the first DC (mode Replica only).')
 param firstDcIp string = ''
 
-@description('Sprache der Lab-Daten (de, en): Gebietsschema der VM und Namen der AD-Standorte.')
+@description('Language of the lab data (de, en): locale of the VM and names of the AD sites.')
 param labLanguage string
 
 var isReplica = mode == 'Replica'
@@ -64,9 +64,9 @@ resource nic 'Microsoft.Network/networkInterfaces@2025-05-01' = {
   location: location
   tags: tags
   properties: {
-    // Replica: erster DC als DNS, damit die Domain aufloesbar ist, ohne auf die DNS-Umstellung des VNets
-    // zu warten. Azure DNS als zweiter Eintrag, damit Provisionierung und Extensions funktionieren,
-    // solange der erste DC noch nicht antwortet. Nach der Heraufstufung setzt das Skript den DNS-Client fest.
+    // Replica: first DC as DNS, so that the domain resolves without waiting for the DNS switch of the VNet.
+    // Azure DNS as the second entry, so that provisioning and extensions work
+    // as long as the first DC does not answer yet. After the promotion the script sets the DNS client.
     dnsSettings: {
       dnsServers: isReplica ? [
         firstDcIp
@@ -110,8 +110,8 @@ resource vm 'Microsoft.Compute/virtualMachines@2025-04-01' = {
       windowsConfiguration: {
         provisionVMAgent: true
         timeZone: 'W. Europe Standard Time'
-        // Updates waehrend des Aufbaus wuerden den DC unkontrolliert neu starten.
-        // Der erste Update-Lauf erfolgt per Startup-Task nach der Exchange-Installation.
+        // Updates during the build would restart the DC without control.
+        // The first update run happens by startup task after the Exchange installation.
         enableAutomaticUpdates: false
         patchSettings: {
           patchMode: 'Manual'
@@ -167,7 +167,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2025-04-01' = {
   }
 }
 
-// Replica: wartet, bis der erste DC samt Split DNS fertig ist und der Domain-Admin sich per LDAP anmelden kann.
+// Replica: waits until the first DC including split DNS is done and the domain admin can sign in by LDAP.
 resource waitDomainController 'Microsoft.Compute/virtualMachines/runCommands@2025-04-01' = if (isReplica) {
   parent: vm
   name: 'Wait-DomainController'
@@ -259,7 +259,7 @@ resource installDomainController 'Microsoft.Compute/virtualMachines/runCommands@
         value: firstDcIp
       }
     ] : [])
-    // Die Domain-Admin-Anmeldung braucht nur der Replica-Modus fuer Install-ADDSDomainController.
+    // Only the Replica mode needs the domain admin sign-in, for Install-ADDSDomainController.
     protectedParameters: concat([
       {
         name: 'SafeModePasswordB64'

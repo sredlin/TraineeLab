@@ -1,39 +1,39 @@
-// Schranke fuer den zweiten DC: Ein Run Command auf dem ersten DC wartet, bis DC02 vollstaendig bereit ist
-// (DC, SYSVOL, DNS, Replikation in beide Richtungen). Erst danach traegt das Deployment DC02 als DNS-Server
-// ins VNet ein und startet die Exchange-Installation. Faellt nach 75 Minuten mit dem Log von DC02 aus.
+// Barrier for the second DC: a Run Command on the first DC waits until DC02 is completely ready
+// (DC, SYSVOL, DNS, replication in both directions). Only then the deployment enters DC02 as DNS server
+// in the VNet and starts the Exchange installation. Fails after 75 minutes with the log of DC02.
 
-@description('Azure-Region.')
+@description('Azure region.')
 param location string
 
-@description('Tags fuer alle Ressourcen.')
+@description('Tags for all resources.')
 param tags object
 
-@description('Name der VM des ersten DC (fuehrt die Pruefung aus).')
+@description('Name of the VM of the first DC (runs the check).')
 param vmName string
 
-@description('FQDN der AD-Domain.')
+@description('FQDN of the AD domain.')
 param domainName string
 
-@description('NetBIOS-Name der AD-Domain.')
+@description('NetBIOS name of the AD domain.')
 param netbiosName string
 
-@description('Domain-Administrator.')
+@description('Domain administrator.')
 param adminUsername string
 
-@description('Passwort des Domain-Administrators.')
+@description('Password of the domain administrator.')
 @secure()
 param adminPassword string
 
-@description('Computername des zweiten DC.')
+@description('Computer name of the second DC.')
 param secondDcComputerName string
 
-@description('Private IP des zweiten DC.')
+@description('Private IP of the second DC.')
 param secondDcIp string
 
-@description('Oeffentliche Domain des Azubis (Split DNS).')
+@description('Public domain of the trainee (split DNS).')
 param publicDomainName string
 
-@description('Private IP des Exchange-Servers (Split DNS).')
+@description('Private IP of the Exchange server (split DNS).')
 param exchangeIp string
 
 resource vm 'Microsoft.Compute/virtualMachines@2025-04-01' existing = {
@@ -86,7 +86,7 @@ resource waitSecondDc 'Microsoft.Compute/virtualMachines/runCommands@2025-04-01'
       }
     ]
     asyncExecution: false
-    // Interne Wartezeit 75 Minuten plus Reserve.
+    // Internal wait 75 minutes plus reserve.
     timeoutInSeconds: 5400
     treatFailureAsDeploymentFailure: true
   }
