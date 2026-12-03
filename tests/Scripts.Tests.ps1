@@ -879,7 +879,7 @@ Describe 'Beispieldokumente (Korpus, Artefakte, Generator) (<Language>)' -ForEac
         if (-not $Raster) { $arguments += '-NoRaster' }
         & (Get-Process -Id $PID).Path @arguments | Out-Null
         $LASTEXITCODE | Should -Be 0 -Because (Get-Content -Path (Join-Path $labRoot 'Logs/New-SampleDocuments.log') -Raw)
-        (Get-Content -Path (Join-Path $labRoot 'Logs/New-SampleDocuments.log') -Raw) | Should -Not -MatchExactly 'WARNUNG:|FEHLER:'
+        (Get-Content -Path (Join-Path $labRoot 'Logs/New-SampleDocuments.log') -Raw) | Should -Not -MatchExactly 'WARNING:|ERROR:'
         $files = @(Get-ChildItem -Path $target -Recurse -File)
         # Mit Rastergrafik fuellen Bilder das Volumen frueher, Praesentationen kommen dann erst spaeter an die Reihe.
         $expected = if ($Raster) { '.docx', '.xlsx', '.pdf', '.jpg', '.png' } else { '.docx', '.xlsx', '.pptx', '.pdf' }
