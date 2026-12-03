@@ -151,7 +151,7 @@ Get-ScheduledTask -TaskName TraineeLab-SampleDocuments | Get-ScheduledTaskInfo
 - **`State` = `continuing`, log not moving:** The VM was shut down at the shutdown time. The task starts by itself at the next start; to run it immediately use `Start-ScheduledTask -TaskName TraineeLab-SampleDocuments`. The generator skips existing files and cleans up half-finished ones.
 - **`WARNING` lines in the log:** Individual files or units failed. This does not affect the remaining data. If there are many identical warnings, pass the log to the trainer.
 - **No status file:** The Run Command `New-SampleDocuments` did not run (`fileServerDataPercent = 0` or an error in the deployment).
-- **`Volume fast voll` (volume almost full) in the log:** The generator stops when less than 8 % of the data disk is free. The target (90 %) is then practically reached; cluster slack and the file system take up the rest.
+- **`Volume almost full` in the log:** The generator stops when less than 8 % of the data disk is free. The target (90 %) is then practically reached; cluster slack and the file system take up the rest.
 
 ## File server stays large
 

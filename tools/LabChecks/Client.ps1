@@ -17,7 +17,7 @@ Invoke-Check 'cl.language' {
 
 Invoke-Check 'cl.office' {
     $failed = Join-Path $LabRoot 'office-failed.txt'
-    if (Test-Path -Path $failed) { return 'FAIL', "Office-Installation: $(Get-Content -Path $failed -Raw)" }
+    if (Test-Path -Path $failed) { return 'FAIL', "Office installation: $(Get-Content -Path $failed -Raw)" }
     if (-not (Test-Path -Path (Join-Path $env:ProgramFiles 'Microsoft Office\root\Office16\OUTLOOK.EXE'))) { return 'FAIL', 'Outlook missing' }
     $culture = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -ErrorAction SilentlyContinue).ClientCulture
     'OK', "Outlook installed ($culture)"

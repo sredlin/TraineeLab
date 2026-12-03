@@ -871,7 +871,7 @@ Describe 'Sample documents (corpus, artifacts, generator) (<Language>)' -ForEach
         @{ Variant = 'with raster graphics'; Raster = $true; SizeMB = 20; Skip = -not $isWindowsHost }
     ) {
         if ($Skip) { Set-ItResult -Skipped -Because 'raster graphics (System.Drawing) only on Windows'; return }
-        $target = Join-Path $TestDrive "daten-$Raster"
+        $target = Join-Path $TestDrive "data-$Raster"
         $labRoot = Join-Path $TestDrive "lab-$Raster"
         $arguments = @('-NoProfile', '-NonInteractive', '-File', $generatorPath, '-TargetPath', $target, '-TargetSizeMB', "$SizeMB", '-LabRoot', $labRoot,
             '-CorpusPath', $corpusDir, '-LabUsersPath', $labUsersPath, '-ReferenceDate', '2026-11-24',

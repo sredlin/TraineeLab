@@ -774,7 +774,7 @@ function Invoke-CompletePhase {
     Invoke-WithRetry -Activity 'Groups (AGDLP)' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-LabGroup -Config $config }
     Invoke-WithRetry -Activity 'NTFS permissions' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-FolderAcl -Config $config }
     Invoke-WithRetry -Activity 'Shares' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-LabShare -Config $config }
-    Invoke-WithRetry -Activity 'Base folders' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-HomeFolder -Config $config -LabData $labData }
+    Invoke-WithRetry -Activity 'Home folders' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-HomeFolder -Config $config -LabData $labData }
     Enable-LabRecycleBin
     Add-LegacyPermission -Config $config
     Register-LabUpdateTask -ScriptContent (ConvertFrom-Base64String $UpdateScriptB64) -TaskName $UpdateTaskName
