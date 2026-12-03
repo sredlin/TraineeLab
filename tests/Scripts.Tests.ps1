@@ -381,11 +381,16 @@ Describe 'azuredeploy.json' {
     It 'prueft Kuerzel, RDP-Quelle und Abschaltzeit mit fail() schon vor dem Deployment' {
         # Bicep kennt kein Muster fuer Parameter. main.bicep prueft in Variablen mit fail(); diese ersetzen die
         # Parameter ueberall, sonst laeuft ein ungeprueftes Kuerzel, eine offene RDP-Quelle oder eine falsche Zeit durch.
-        $template.variables.traineeChecked | Should -Match '^\[if\(variables\(''traineeIsLetters''\), parameters\(''trainee''\), fail\('
         $template.variables.letters | Should -BeExactly 'abcdefghijklmnopqrstuvwxyz'
-        $template.variables.traineeIsLetters | Should -Match 'contains\(variables\(''letters''\), toLower\(substring\(parameters\(''trainee''\)'
-        $template.variables.rdpSourcePrefix | Should -Match 'contains\(variables\(''openSources''\), toLower\(trim\(parameters\(''allowedRdpSourcePrefix''\)\)\)\), fail\('
-        @($template.variables.openSources) | Should -Be @('*', 'any', 'internet', '0.0.0.0/0')
+        $template.variables.traineeInput | Should -BeExactly "[toLower(parameters('trainee'))]"
+        $template.variables.traineeIsLetters | Should -Match 'contains\(variables\(''letters''\), substring\(variables\(''traineeInput''\)'
+        $template.variables.traineeLower | Should -Match '^\[if\(variables\(''traineeIsLetters''\), variables\(''traineeInput''\), fail\('
+        $template.variables.traineeUpper | Should -BeExactly "[toUpper(variables('traineeLower'))]"
+        $template.variables.rdpSourceInput | Should -BeExactly "[trim(parameters('allowedRdpSourcePrefix'))]"
+        @($template.variables.openSources) | Should -Be @('*', 'any', 'internet')
+        $template.variables.rdpSourceIsOpen | Should -Match 'contains\(variables\(''openSources''\), toLower\(variables\(''rdpSourceInput''\)\)\)'
+        $template.variables.rdpSourceIsOpen | Should -Match 'contains\(createArray\(''0'', ''00''\), last\(split\(variables\(''rdpSourceInput''\), ''/''\)\)\)'
+        $template.variables.rdpSourcePrefix | Should -Match '^\[if\(variables\(''rdpSourceIsOpen''\), fail\(.*\), variables\(''rdpSourceInput''\)\)\]$'
         $template.variables.shutdownIsTime | Should -Match 'less\(int\(substring\(parameters\(''autoShutdownTime''\), 0, 2\)\), 24\)'
         $template.variables.shutdownIsTime | Should -Match 'less\(int\(substring\(parameters\(''autoShutdownTime''\), 2, 2\)\), 60\)'
         $template.variables.shutdownTime | Should -Match '^\[if\(variables\(''shutdownIsTime''\), parameters\(''autoShutdownTime''\), fail\('
@@ -397,13 +402,22 @@ Describe 'azuredeploy.json' {
             elseif ($Value -is [System.Management.Automation.PSCustomObject]) { foreach ($p in $Value.PSObject.Properties) { Get-StringLeaf $p.Value } }
             elseif ($Value -is [System.Collections.IEnumerable]) { foreach ($v in $Value) { Get-StringLeaf $v } }
         }
-        # Aeussere Ebene: Variablen, Modulparameter, Namen, Bedingungen und Ausgaben (die Module selbst haben eigene Parameter).
+        # Aeussere Ebene: Variablen, Ausgaben und alle Ressourcen ohne das innere Template der Module (eigene Parameter).
         $usage = @(foreach ($p in $template.variables.PSObject.Properties) { foreach ($s in Get-StringLeaf $p.Value) { [pscustomobject]@{ Ort = "variables.$($p.Name)"; Text = $s } } })
-        $usage += @(foreach ($r in $template.resources) { foreach ($s in Get-StringLeaf @($r.name, $r.condition, $r.properties.parameters)) { [pscustomobject]@{ Ort = 'Modul'; Text = $s } } })
         $usage += @(foreach ($s in Get-StringLeaf $template.outputs) { [pscustomobject]@{ Ort = 'Ausgabe'; Text = $s } })
+        foreach ($r in $template.resources) {
+            foreach ($p in $r.PSObject.Properties) {
+                $values = if ($p.Name -eq 'properties') { $p.Value.PSObject.Properties | Where-Object Name -NE 'template' | ForEach-Object { $_.Value } } else { $p.Value }
+                $usage += @(foreach ($s in Get-StringLeaf $values) { [pscustomobject]@{ Ort = 'Ressource'; Text = $s } })
+            }
+        }
+        # Gegenprobe: die geprueften Werte kommen in den Modulparametern an.
+        foreach ($checked in 'rdpSourcePrefix', 'shutdownTime') {
+            @($usage | Where-Object { $_.Ort -eq 'Ressource' -and $_.Text -match "variables\('$checked'\)" }).Count | Should -BeGreaterThan 0 -Because "$checked wird verwendet"
+        }
         $checks = [ordered]@{
-            trainee                = 'variables.traineeChecked', 'variables.traineeIsLetters'
-            allowedRdpSourcePrefix = @('variables.rdpSourcePrefix')
+            trainee                = @('variables.traineeInput')
+            allowedRdpSourcePrefix = @('variables.rdpSourceInput')
             autoShutdownTime       = 'variables.shutdownIsDigits', 'variables.shutdownIsTime', 'variables.shutdownTime'
         }
         foreach ($name in $checks.Keys) {

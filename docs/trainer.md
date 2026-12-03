@@ -80,7 +80,7 @@ If the zone is missing, the first deployment creates it, but without the delegat
 
 ## Prepare each trainee
 
-1. **Initials:** three letters, unique in the group and not yet used as a subdomain in `<zone>`. The deployment writes the NS record `<k>`: two labs with the same initials overwrite each other's delegation. Initials already in use:
+1. **Initials:** three letters a-z (no umlauts or digits), unique in the group and not yet used as a subdomain in `<zone>`. The deployment writes the NS record `<k>`: two labs with the same initials overwrite each other's delegation. Initials already in use:
 
    ```bash
    az network dns record-set ns list -g <zone-rg> -z <zone> --query "[?name!='@'].name" -o tsv

@@ -17,7 +17,7 @@ Typical causes:
 
 | Message / symptom | Cause | Solution |
 | --- | --- | --- |
-| `InvalidTemplate` with `trainee:`, `allowedRdpSourcePrefix:` or `autoShutdownTime:` before anything is created | the template rejected the input: initials other than three letters a-z, an RDP source open to the whole internet, or a time not in `HHmm` format | Correct the named parameter and deploy again |
+| `InvalidTemplate` with `trainee:`, `allowedRdpSourcePrefix:` or `autoShutdownTime:`, shown at *Review + create* in the portal or by the CLI; nothing appears under *Deployments* | the template rejected the input: initials other than three letters a-z, an RDP source open to the whole internet, or a time not in `HHmm` format | Correct the named parameter and deploy again |
 | `QuotaExceeded` | not enough vCPUs in the region | Have the quota increased or switch off `deployClient`/`deploySecondDc`. If the DSv5 family is affected: `fileServerVmSize = Standard_B2s_v2` |
 | `AuthorizationFailed` on the role assignment | no Owner on the resource group | Get permissions from the trainer, or set `enableLetsEncrypt = false` and leave `fileServerFinalVmSize` empty |
 | `New-SampleDocuments` reports an error | data disk missing or text corpus from userData not readable | Read `New-SampleDocuments.log` on the file server. A pure timing issue is not an error: after 60 minutes the Run Command ends successfully and the task continues |

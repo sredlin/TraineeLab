@@ -33,7 +33,7 @@ param adminPassword string
 @secure()
 param labUserPassword string
 
-@description('Source for RDP to the Exchange server and the client, e.g. your own public IP as 203.0.113.10/32. The template rejects "*", "Any", "Internet" and 0.0.0.0/0, because they open RDP to the whole internet.')
+@description('Source for RDP to the Exchange server and the client, e.g. your own public IP as 203.0.113.10/32. The template rejects "*", "Any", "Internet" and every prefix ending in /0 (such as 0.0.0.0/0), because they open RDP to the whole internet.')
 param allowedRdpSourcePrefix string
 
 @description('Source for HTTP/HTTPS (OWA, ECP, Outlook, Autodiscover) to the Exchange server. Empty = same as RDP. "Internet" also makes ECP with the admin sign-in public, and also opens SMTP if smtpSourcePrefix is empty.')
@@ -196,17 +196,22 @@ param tags object = {}
 // Deployments ab, bevor eine Ressource entsteht.
 var letters = 'abcdefghijklmnopqrstuvwxyz'
 var digits = '0123456789'
-var traineeIsLetters = empty(filter(range(0, length(trainee)), i => !contains(letters, toLower(substring(trainee, i, 1)))))
-var traineeChecked = traineeIsLetters ? trainee : fail('trainee: use three letters a-z, e.g. abc. Digits, umlauts and other characters break computer, domain and DNS names')
-var openSources = ['*', 'any', 'internet', '0.0.0.0/0']
-var rdpSourcePrefix = contains(openSources, toLower(trim(allowedRdpSourcePrefix))) ? fail('allowedRdpSourcePrefix: "${allowedRdpSourcePrefix}" opens RDP to the whole internet. Use your own public IP, e.g. 203.0.113.10/32') : allowedRdpSourcePrefix
+// Geprueft wird der kleingeschriebene Wert, aus dem auch traineeUpper entsteht (sonst kaemen Zeichen wie das
+// Kelvin-Zeichen, das klein zu k wird, gross in Rechner- und NetBIOS-Namen).
+var traineeInput = toLower(trainee)
+var traineeIsLetters = empty(filter(range(0, length(traineeInput)), i => !contains(letters, substring(traineeInput, i, 1))))
+var traineeLower = traineeIsLetters ? traineeInput : fail('trainee: use three letters a-z, e.g. abc. Digits, umlauts and other characters break computer, domain and DNS names')
+// Offen ist jede Quelle ohne Einschraenkung: Dienstkennungen fuer alles und jedes Praefix mit Laenge 0.
+var rdpSourceInput = trim(allowedRdpSourcePrefix)
+var openSources = ['*', 'any', 'internet']
+var rdpSourceIsOpen = contains(openSources, toLower(rdpSourceInput)) || contains(['0', '00'], last(split(rdpSourceInput, '/')))
+var rdpSourcePrefix = rdpSourceIsOpen ? fail('allowedRdpSourcePrefix: "${rdpSourceInput}" opens RDP to the whole internet. Use your own public IP, e.g. 203.0.113.10/32') : rdpSourceInput
 var shutdownIsDigits = empty(filter(range(0, length(autoShutdownTime)), i => !contains(digits, substring(autoShutdownTime, i, 1))))
 // Ternaer statt &&: int() darf nur bei Ziffern laufen.
 var shutdownIsTime = shutdownIsDigits ? int(substring(autoShutdownTime, 0, 2)) < 24 && int(substring(autoShutdownTime, 2, 2)) < 60 : false
 var shutdownTime = shutdownIsTime ? autoShutdownTime : fail('autoShutdownTime: "${autoShutdownTime}" is not a time in HHmm format, e.g. 1900 for 7 pm')
 
-var traineeLower = toLower(traineeChecked)
-var traineeUpper = toUpper(traineeChecked)
+var traineeUpper = toUpper(traineeLower)
 var adDomainName = '${traineeLower}.intern'
 var publicDomainName = '${traineeLower}.${parentDnsZoneName}'
 var companyOu = 'LEARN-${traineeLower}'

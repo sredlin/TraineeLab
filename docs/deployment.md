@@ -23,7 +23,7 @@ Prerequisites, parameters and first steps after the deployment. Placeholders: `<
    | `labLanguage` | no | Language of the lab data: `de` (default, Mustermann Medien GmbH, Berlin and Hamburg) or `en` (Contoso Ltd, London and Manchester). Determines users, groups, shares, sample documents, VM locale and mailbox language |
    | `adminPassword` | yes | Password for `azadmin` (local, domain admin, DSRM) |
    | `labUserPassword` | yes | Password of the 28 lab users, deliberately different from `adminPassword` |
-   | `allowedRdpSourcePrefix` | yes | Your own public IP, e.g. `203.0.113.10/32`. The template rejects `*`, `Any`, `Internet` and `0.0.0.0/0` |
+   | `allowedRdpSourcePrefix` | yes | Your own public IP, e.g. `203.0.113.10/32`. The template rejects `*`, `Any`, `Internet` and every prefix ending in `/0` |
    | `parentDnsZoneName` | yes | Parent DNS zone `<zone>`, name provided by the trainer |
    | `parentDnsZoneResourceGroup` | yes | Resource group `<zone-rg>` of the parent zone, name provided by the trainer |
    | `exchangePublishedSourcePrefix` | no | Source for 443/80, empty = same as RDP |
