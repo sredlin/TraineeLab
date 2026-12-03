@@ -175,7 +175,7 @@ resource dnsZoneContributor 'Microsoft.Authorization/roleAssignments@2022-04-01'
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', dnsZoneContributorRoleId)
     principalId: vm.identity.principalId
     principalType: 'ServicePrincipal'
-    description: 'Let\'s-Encrypt-DNS-Challenge der Exchange-VM ${vmName}'
+    description: 'Let\'s Encrypt DNS challenge of the Exchange VM ${vmName}'
   }
 }
 

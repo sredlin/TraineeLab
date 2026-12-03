@@ -6,6 +6,12 @@ Notable changes to TraineeLab. The lab has no releases: the *Deploy to Azure* bu
 
 The history starts with the rebuild on 2026-11-22. The earlier Exchange 2016 lab (2019 to 2023) is not covered.
 
+## 2026-12-03
+
+### Changed
+
+- The descriptions that Azure shows on the network security rules and role assignments are in English ([#16](https://github.com/sredlin/TraineeLab/pull/16)).
+
 ## 2026-12-02
 
 ### Added

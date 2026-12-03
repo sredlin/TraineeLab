@@ -52,7 +52,7 @@ var clientRules = deployClient ? [
   {
     name: 'Allow-RDP-Client'
     properties: {
-      description: 'RDP auf den Windows-11-Client (z. B. als Lab-Benutzer fuer Outlook-Tests), nur von der freigegebenen Quelle.'
+      description: 'RDP to the Windows 11 client (e.g. as a lab user for Outlook tests), only from the allowed source.'
       priority: 105
       direction: 'Inbound'
       access: 'Allow'
@@ -74,7 +74,7 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2025-05-01' = {
       {
         name: 'Allow-RDP-Exchange'
         properties: {
-          description: 'RDP auf den Exchange-Server (Jump-Host fuer den DC), nur von der freigegebenen Quelle.'
+          description: 'RDP to the Exchange server (jump host for the DC), only from the allowed source.'
           priority: 100
           direction: 'Inbound'
           access: 'Allow'
@@ -88,7 +88,7 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2025-05-01' = {
       {
         name: 'Allow-Exchange-Web'
         properties: {
-          description: 'HTTP (Weiterleitung) und HTTPS auf den Exchange-Server (OWA, ECP, Outlook, Autodiscover).'
+          description: 'HTTP (redirect) and HTTPS to the Exchange server (OWA, ECP, Outlook, Autodiscover).'
           priority: 110
           direction: 'Inbound'
           access: 'Allow'
@@ -105,7 +105,7 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2025-05-01' = {
       {
         name: 'Allow-Exchange-SMTP'
         properties: {
-          description: 'SMTP auf den Exchange-Server (eingehende Mails).'
+          description: 'SMTP to the Exchange server (inbound mail).'
           priority: 120
           direction: 'Inbound'
           access: 'Allow'

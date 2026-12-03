@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.40.2.10011",
-      "templateHash": "5783540564759158727"
+      "templateHash": "10987229973934681849"
     },
     "name": "TraineeLab",
     "description": "Trainee lab of a fictional company in Azure: domain controller, Exchange Server SE and file server on Windows Server 2025 plus a Windows 11 client, fully configured (split DNS, certificate, URLs, mailboxes, sample data)."
@@ -416,7 +416,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "3468925705479015375"
+              "templateHash": "13552029680458961718"
             }
           },
           "parameters": {
@@ -518,7 +518,7 @@
             }
           },
           "variables": {
-            "clientRules": "[if(parameters('deployClient'), createArray(createObject('name', 'Allow-RDP-Client', 'properties', createObject('description', 'RDP auf den Windows-11-Client (z. B. als Lab-Benutzer fuer Outlook-Tests), nur von der freigegebenen Quelle.', 'priority', 105, 'direction', 'Inbound', 'access', 'Allow', 'protocol', 'Tcp', 'sourceAddressPrefix', parameters('allowedRdpSourcePrefix'), 'sourcePortRange', '*', 'destinationAddressPrefix', parameters('clientPrivateIp'), 'destinationPortRange', '3389'))), createArray())]"
+            "clientRules": "[if(parameters('deployClient'), createArray(createObject('name', 'Allow-RDP-Client', 'properties', createObject('description', 'RDP to the Windows 11 client (e.g. as a lab user for Outlook tests), only from the allowed source.', 'priority', 105, 'direction', 'Inbound', 'access', 'Allow', 'protocol', 'Tcp', 'sourceAddressPrefix', parameters('allowedRdpSourcePrefix'), 'sourcePortRange', '*', 'destinationAddressPrefix', parameters('clientPrivateIp'), 'destinationPortRange', '3389'))), createArray())]"
           },
           "resources": [
             {
@@ -528,7 +528,7 @@
               "location": "[parameters('location')]",
               "tags": "[parameters('tags')]",
               "properties": {
-                "securityRules": "[concat(createArray(createObject('name', 'Allow-RDP-Exchange', 'properties', createObject('description', 'RDP auf den Exchange-Server (Jump-Host fuer den DC), nur von der freigegebenen Quelle.', 'priority', 100, 'direction', 'Inbound', 'access', 'Allow', 'protocol', 'Tcp', 'sourceAddressPrefix', parameters('allowedRdpSourcePrefix'), 'sourcePortRange', '*', 'destinationAddressPrefix', parameters('exchangePrivateIp'), 'destinationPortRange', '3389')), createObject('name', 'Allow-Exchange-Web', 'properties', createObject('description', 'HTTP (Weiterleitung) und HTTPS auf den Exchange-Server (OWA, ECP, Outlook, Autodiscover).', 'priority', 110, 'direction', 'Inbound', 'access', 'Allow', 'protocol', 'Tcp', 'sourceAddressPrefix', parameters('exchangePublishedSourcePrefix'), 'sourcePortRange', '*', 'destinationAddressPrefix', parameters('exchangePrivateIp'), 'destinationPortRanges', createArray('80', '443'))), createObject('name', 'Allow-Exchange-SMTP', 'properties', createObject('description', 'SMTP auf den Exchange-Server (eingehende Mails).', 'priority', 120, 'direction', 'Inbound', 'access', 'Allow', 'protocol', 'Tcp', 'sourceAddressPrefix', parameters('smtpSourcePrefix'), 'sourcePortRange', '*', 'destinationAddressPrefix', parameters('exchangePrivateIp'), 'destinationPortRange', '25'))), variables('clientRules'))]"
+                "securityRules": "[concat(createArray(createObject('name', 'Allow-RDP-Exchange', 'properties', createObject('description', 'RDP to the Exchange server (jump host for the DC), only from the allowed source.', 'priority', 100, 'direction', 'Inbound', 'access', 'Allow', 'protocol', 'Tcp', 'sourceAddressPrefix', parameters('allowedRdpSourcePrefix'), 'sourcePortRange', '*', 'destinationAddressPrefix', parameters('exchangePrivateIp'), 'destinationPortRange', '3389')), createObject('name', 'Allow-Exchange-Web', 'properties', createObject('description', 'HTTP (redirect) and HTTPS to the Exchange server (OWA, ECP, Outlook, Autodiscover).', 'priority', 110, 'direction', 'Inbound', 'access', 'Allow', 'protocol', 'Tcp', 'sourceAddressPrefix', parameters('exchangePublishedSourcePrefix'), 'sourcePortRange', '*', 'destinationAddressPrefix', parameters('exchangePrivateIp'), 'destinationPortRanges', createArray('80', '443'))), createObject('name', 'Allow-Exchange-SMTP', 'properties', createObject('description', 'SMTP to the Exchange server (inbound mail).', 'priority', 120, 'direction', 'Inbound', 'access', 'Allow', 'protocol', 'Tcp', 'sourceAddressPrefix', parameters('smtpSourcePrefix'), 'sourcePortRange', '*', 'destinationAddressPrefix', parameters('exchangePrivateIp'), 'destinationPortRange', '25'))), variables('clientRules'))]"
               }
             },
             {
@@ -1299,7 +1299,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "13296681665731162102"
+              "templateHash": "2588033374450572061"
             }
           },
           "parameters": {
@@ -1529,7 +1529,7 @@
                 "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('dnsZoneContributorRoleId'))]",
                 "principalId": "[reference(resourceId('Microsoft.Compute/virtualMachines', parameters('vmName')), '2025-04-01', 'full').identity.principalId]",
                 "principalType": "ServicePrincipal",
-                "description": "[format('Let''s-Encrypt-DNS-Challenge der Exchange-VM {0}', parameters('vmName'))]"
+                "description": "[format('Let''s Encrypt DNS challenge of the Exchange VM {0}', parameters('vmName'))]"
               },
               "dependsOn": [
                 "[resourceId('Microsoft.Compute/virtualMachines', parameters('vmName'))]"
@@ -3168,7 +3168,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "4271992138013315688"
+              "templateHash": "14204251397302906227"
             }
           },
           "parameters": {
@@ -3455,7 +3455,7 @@
                 "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('vmContributorRoleId'))]",
                 "principalId": "[reference(resourceId('Microsoft.Compute/virtualMachines', parameters('vmName')), '2025-04-01', 'full').identity.principalId]",
                 "principalType": "ServicePrincipal",
-                "description": "[format('Automatische Verkleinerung des Fileservers {0} nach den Beispieldokumenten', parameters('vmName'))]"
+                "description": "[format('Automatic resize of the file server {0} after the sample documents', parameters('vmName'))]"
               },
               "dependsOn": [
                 "[resourceId('Microsoft.Compute/virtualMachines', parameters('vmName'))]"
