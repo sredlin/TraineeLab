@@ -1,9 +1,9 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0.0' }
 
-# Tests gegen die Fehlerklassen aus den Testdeployments: Run-Command-Parameter, Argumente geplanter Tasks,
-# Formatstrings der Lab-Info, native Befehle unter Windows PowerShell 5.1, Zeitlimits und DPAPI.
-# Laufen unter pwsh 7 (Linux, Windows) und Windows PowerShell 5.1; Laufzeittests mit Windows-Werkzeugen
-# (icacls, DPAPI) nur unter Windows. Die Datei enthaelt bewusst nur ASCII-Zeichen.
+# Tests against the error classes from the test deployments: Run Command parameters, arguments of scheduled tasks,
+# format strings of the Lab-Info, native commands under Windows PowerShell 5.1, time limits and DPAPI.
+# Run under pwsh 7 (Linux, Windows) and Windows PowerShell 5.1; runtime tests with Windows tools
+# (icacls, DPAPI) only on Windows. The file deliberately contains only ASCII characters.
 
 BeforeDiscovery {
     $repoRoot = Split-Path -Path $PSScriptRoot -Parent
@@ -13,7 +13,7 @@ BeforeDiscovery {
         })
     $nativeScripts = @($scriptFiles | Where-Object { (Get-Content -Path $_.Path -Raw) -match 'function Invoke-NativeCommand \{' })
 
-    # Run Commands aus den Bicep-Modulen: Skriptdatei, uebergebene Parameter und feste Werte.
+    # Run Commands from the Bicep modules: script file, passed parameters and fixed values.
     $runCommands = @(foreach ($module in Get-ChildItem -Path (Join-Path $repoRoot 'infra/modules') -Filter '*.bicep') {
             $text = (Get-Content -Path $module.FullName -Raw) -replace "`r`n", "`n"
             foreach ($match in [regex]::Matches($text, "(?ms)^resource \w+ 'Microsoft\.Compute/virtualMachines/runCommands@[^']+' = .*?^\}\]?$")) {
@@ -43,7 +43,7 @@ BeforeAll {
     }
 
     function Get-ParameterAst {
-        # param()-Block eines Skripts; mit 'Datei#Variable' der eines eingebetteten Skripts (Here-String).
+        # param() block of a script; with 'file#variable' the one of an embedded script (here-string).
         param([Parameter(Mandatory)][string] $Target)
         $file, $variable = $Target -split '#', 2
         $ast = Get-ScriptAst -Path (Join-Path $repoRoot "scripts/$file")
@@ -59,7 +59,7 @@ BeforeAll {
     }
 
     function Import-ScriptFunction {
-        # Liefert den Quelltext von Funktionen eines Skripts zum Dot-Sourcen im Test.
+        # Returns the source code of functions of a script for dot-sourcing in the test.
         param([Parameter(Mandatory)][string] $Path, [Parameter(Mandatory)][string[]] $Name)
         $ast = Get-ScriptAst -Path $Path
         $text = foreach ($functionName in $Name) {
@@ -67,14 +67,14 @@ BeforeAll {
                     param($node)
                     $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $functionName
                 }, $true)
-            if (-not $function) { throw "Funktion $functionName fehlt in $Path." }
+            if (-not $function) { throw "Function $functionName missing in $Path." }
             $function.Extent.Text
         }
         [scriptblock]::Create(($text -join "`n"))
     }
 
     function Get-MaxPlaceholder {
-        # Hoechster Index eines Formatplatzhalters ({0}, {1,-15}, {2:N1}); -1 ohne Platzhalter.
+        # Highest index of a format placeholder ({0}, {1,-15}, {2:N1}); -1 without placeholders.
         param([string] $Format)
         $clean = $Format -replace '\{\{', '' -replace '\}\}', ''
         $indexes = @([regex]::Matches($clean, '\{(\d+)(?:,[^}:]*)?(?::[^}]*)?\}') | ForEach-Object { [int]$_.Groups[1].Value })
@@ -82,23 +82,23 @@ BeforeAll {
     }
 
     function Get-FunctionMinute {
-        # Groesste feste Wartezeit (AddMinutes(n)) in einer Funktion.
+        # Longest fixed wait (AddMinutes(n)) in a function.
         param([Parameter(Mandatory)][string] $ScriptFile, [Parameter(Mandatory)][string] $Function)
         $ast = Get-ScriptAst -Path (Join-Path $repoRoot "scripts/$ScriptFile")
         $node = $ast.Find({
                 param($candidate)
                 $candidate -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $candidate.Name -eq $Function
             }, $true)
-        if (-not $node) { throw "Funktion $Function fehlt in $ScriptFile." }
+        if (-not $node) { throw "Function $Function missing in $ScriptFile." }
         $minutes = @([regex]::Matches($node.Extent.Text, 'AddMinutes\((\d+)\)') | ForEach-Object { [int]$_.Groups[1].Value })
-        if (-not $minutes) { throw "Keine feste Wartezeit in $Function ($ScriptFile)." }
+        if (-not $minutes) { throw "No fixed wait in $Function ($ScriptFile)." }
         ($minutes | Measure-Object -Maximum).Maximum
     }
 
     function Get-ParameterDefault {
         param([Parameter(Mandatory)][string] $Target, [Parameter(Mandatory)][string] $Name)
         $parameter = Get-ParameterAst -Target $Target | Where-Object { $_.Name.VariablePath.UserPath -eq $Name }
-        if (-not $parameter.DefaultValue) { throw "$Name hat in $Target keinen Standardwert." }
+        if (-not $parameter.DefaultValue) { throw "$Name has no default value in $Target." }
         [int]$parameter.DefaultValue.Value
     }
 
@@ -118,15 +118,15 @@ BeforeAll {
         $text = (Get-Content -Path (Join-Path $repoRoot "infra/modules/$Module") -Raw) -replace "`r`n", "`n"
         $block = [regex]::Matches($text, "(?ms)^resource \w+ 'Microsoft\.Compute/virtualMachines/runCommands@[^']+' = .*?^\}\]?$") |
             Where-Object { $_.Value -match "(?m)^  name: '$([regex]::Escape($RunCommand))'" } | Select-Object -First 1
-        if (-not $block) { throw "Run Command $RunCommand fehlt in $Module." }
+        if (-not $block) { throw "Run Command $RunCommand missing in $Module." }
         [int][regex]::Match($block.Value, 'timeoutInSeconds: (\d+)').Groups[1].Value
     }
 
     function Get-NativeTestCommand {
-        # Programm, das auf stderr schreibt und mit dem Exit-Code endet (Windows: cmd.exe, sonst sh).
+        # Program that writes to stderr and ends with the exit code (Windows: cmd.exe, otherwise sh).
         param([int] $ExitCode)
-        if ($isWindowsHost) { @{ FilePath = 'cmd.exe'; ArgumentList = @('/c', "echo stoerung 1>&2 & exit $ExitCode") } }
-        else { @{ FilePath = 'sh'; ArgumentList = @('-c', "echo stoerung >&2; exit $ExitCode") } }
+        if ($isWindowsHost) { @{ FilePath = 'cmd.exe'; ArgumentList = @('/c', "echo failure 1>&2 & exit $ExitCode") } }
+        else { @{ FilePath = 'sh'; ArgumentList = @('-c', "echo failure >&2; exit $ExitCode") } }
     }
 }
 
@@ -136,24 +136,24 @@ Describe 'Run Command <RunCommand> (<Module>)' -ForEach @($runCommands | Where-O
         $names = @($parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
     }
 
-    It 'uebergibt nur Parameter, die <ScriptFile> kennt' {
+    It 'passes only parameters that <ScriptFile> knows' {
         foreach ($name in $Passed) {
-            $names | Should -Contain $name -Because "$Module uebergibt $name an $ScriptFile"
+            $names | Should -Contain $name -Because "$Module passes $name to $ScriptFile"
         }
     }
 
-    It 'uebergibt alle Pflichtparameter von <ScriptFile>' {
+    It 'passes all mandatory parameters of <ScriptFile>' {
         foreach ($parameter in $parameters) {
             $mandatory = $parameter.Attributes | Where-Object {
                 $_.TypeName.Name -eq 'Parameter' -and ($_.NamedArguments | Where-Object ArgumentName -EQ 'Mandatory')
             }
             if ($mandatory) {
-                $Passed | Should -Contain $parameter.Name.VariablePath.UserPath -Because "$ScriptFile verlangt $($parameter.Name.VariablePath.UserPath)"
+                $Passed | Should -Contain $parameter.Name.VariablePath.UserPath -Because "$ScriptFile requires $($parameter.Name.VariablePath.UserPath)"
             }
         }
     }
 
-    It 'haelt bei festen Werten das ValidateSet von <ScriptFile> ein' {
+    It 'keeps to the ValidateSet of <ScriptFile> for fixed values' {
         foreach ($entry in $Literals.GetEnumerator()) {
             $parameter = $parameters | Where-Object { $_.Name.VariablePath.UserPath -eq $entry.Key }
             $set = $parameter.Attributes | Where-Object { $_.TypeName.Name -eq 'ValidateSet' }
@@ -164,8 +164,8 @@ Describe 'Run Command <RunCommand> (<Module>)' -ForEach @($runCommands | Where-O
     }
 }
 
-Describe 'Argumente geplanter Tasks und Hilfsprozesse' {
-    It '<Source> (<Function>) passt zum param()-Block von <Target>' -ForEach @(
+Describe 'Arguments of scheduled tasks and helper processes' {
+    It '<Source> (<Function>) matches the param() block of <Target>' -ForEach @(
         @{ Source = 'Install-ExchangeServer.ps1'; Function = 'Invoke-InstallTask'; Target = 'Install-ExchangeServer.ps1' }
         @{ Source = 'Install-ExchangeServer.ps1'; Function = 'Register-LabUpdateTask'; Target = 'Update-LabServer.ps1' }
         @{ Source = 'Install-DomainController.ps1'; Function = 'Register-PhaseTask'; Target = 'Install-DomainController.ps1' }
@@ -188,24 +188,24 @@ Describe 'Argumente geplanter Tasks und Hilfsprozesse' {
                     param($node)
                     $node -is [System.Management.Automation.Language.StringConstantExpressionAst] -or $node -is [System.Management.Automation.Language.ExpandableStringExpressionAst]
                 }, $true) | ForEach-Object { $_.Value })
-        # Argumentlisten: Zeichenketten mit -File/-Command oder einzelne Argumente wie ' -NoRaster' bzw. '-Ids'.
+        # Argument lists: strings with -File/-Command or single arguments like ' -NoRaster' or '-Ids'.
         $argumentText = ($strings | Where-Object { $_ -match '-File |-Command ' -or $_ -match '^\s*-[A-Z]' }) -join ' '
         $used = @([regex]::Matches($argumentText, '(?<=^|\s|")-([A-Z][A-Za-z0-9]+)') | ForEach-Object { $_.Groups[1].Value } |
                 Where-Object { $_ -notin 'NoProfile', 'NonInteractive', 'ExecutionPolicy', 'File', 'Command' } | Select-Object -Unique)
         $used | Should -Not -BeNullOrEmpty
         $known = @(Get-ParameterAst -Target $Target | ForEach-Object { $_.Name.VariablePath.UserPath })
         foreach ($name in $used) {
-            $known | Should -Contain $name -Because "$Source uebergibt -$name an $Target"
+            $known | Should -Contain $name -Because "$Source passes -$name to $Target"
         }
     }
 }
 
-Describe 'Skript <Name> (statische Pruefungen)' -ForEach $scriptFiles {
+Describe 'Script <Name> (static checks)' -ForEach $scriptFiles {
     BeforeAll {
         $ast = Get-ScriptAst -Path $Path
     }
 
-    It 'leitet stderr nur in Invoke-NativeCommand um (Windows PowerShell 5.1 wirft sonst vor dem Exit-Code)' {
+    It 'redirects stderr only in Invoke-NativeCommand (Windows PowerShell 5.1 otherwise throws before the exit code)' {
         $redirections = @($ast.FindAll({
                     param($node)
                     $node -is [System.Management.Automation.Language.MergingRedirectionAst] -and "$($node.FromStream)" -eq 'Error'
@@ -213,12 +213,12 @@ Describe 'Skript <Name> (statische Pruefungen)' -ForEach $scriptFiles {
         foreach ($redirection in $redirections) {
             $owner = $redirection.Parent
             while ($owner -and $owner -isnot [System.Management.Automation.Language.FunctionDefinitionAst]) { $owner = $owner.Parent }
-            $owner.Name | Should -Be 'Invoke-NativeCommand' -Because "Zeile $($redirection.Extent.StartLineNumber)"
+            $owner.Name | Should -Be 'Invoke-NativeCommand' -Because "line $($redirection.Extent.StartLineNumber)"
         }
     }
 
-    It 'hat fuer jeden Formatstring genug Argumente, auch in den Sprachtabellen de/en' {
-        # Sprachtabellen: $X = @{ de = @{ Key = '...' }; en = @{ Key = '...' } }[$LabLanguage]
+    It 'has enough arguments for every format string, also in the language tables de/en' {
+        # Language tables: $X = @{ de = @{ Key = '...' }; en = @{ Key = '...' } }[$LabLanguage]
         $tables = @{}
         foreach ($assignment in $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)) {
             $index = $assignment.Right.Find({
@@ -239,7 +239,7 @@ Describe 'Skript <Name> (statische Pruefungen)' -ForEach $scriptFiles {
             }
             if ($languages.ContainsKey('de') -and $languages.ContainsKey('en')) {
                 $variable = $assignment.Left.VariablePath.UserPath
-                @($languages.de.Keys | Sort-Object) | Should -Be @($languages.en.Keys | Sort-Object) -Because "Tabelle `$$variable braucht in beiden Sprachen dieselben Texte"
+                @($languages.de.Keys | Sort-Object) | Should -Be @($languages.en.Keys | Sort-Object) -Because "table `$$variable needs the same texts in both languages"
                 $tables[$variable] = $languages
             }
         }
@@ -264,30 +264,30 @@ Describe 'Skript <Name> (statische Pruefungen)' -ForEach $scriptFiles {
                 }
             }
             foreach ($text in $texts) {
-                (Get-MaxPlaceholder -Format $text) | Should -BeLessThan $count -Because "Zeile $($format.Extent.StartLineNumber): '$text' mit $count Argument(en)"
+                (Get-MaxPlaceholder -Format $text) | Should -BeLessThan $count -Because "line $($format.Extent.StartLineNumber): '$text' with $count argument(s)"
             }
         }
     }
 }
 
-Describe 'Zeitlimits der Run Commands' {
-    It '<RunCommand> (<Module>): Zeitlimit liegt ueber den internen Wartezeiten' -ForEach @(
+Describe 'Time limits of the Run Commands' {
+    It '<RunCommand> (<Module>): time limit is above the internal waits' -ForEach @(
         @{ Module = 'dc-ready.bicep'; RunCommand = 'Wait-SecondDomainController'; Minutes = { Get-ParameterDefault 'Wait-SecondDomainController.ps1' 'TimeoutMinutes' } }
         @{ Module = 'domain-controller.bicep'; RunCommand = 'Wait-DomainController'; Minutes = { Get-ParameterDefault 'Wait-DomainController.ps1' 'TimeoutMinutes' } }
         @{ Module = 'exchange-install.bicep'; RunCommand = 'Wait-DomainController'; Minutes = { Get-ParameterDefault 'Wait-DomainController.ps1' 'TimeoutMinutes' } }
         @{ Module = 'client-join.bicep'; RunCommand = 'Wait-DomainController'; Minutes = { Get-ParameterDefault 'Wait-DomainController.ps1' 'TimeoutMinutes' } }
         @{ Module = 'file-server-join.bicep'; RunCommand = 'Wait-DomainController'; Minutes = { Get-ParameterDefault 'Wait-DomainController.ps1' 'TimeoutMinutes' } }
-        # Beitritt, Start des Installationstasks (bis etwa 15 Minuten), Installationsphase
+        # Join, start of the installation task (up to about 15 minutes), installation phase
         @{ Module = 'exchange-install.bicep'; RunCommand = 'Install-ExchangeServer'; Minutes = { (Get-FunctionMinute 'Install-ExchangeServer.ps1' 'Wait-DomainJoinComplete') + 15 + (Get-ParameterDefault 'Install-ExchangeServer.ps1' 'TimeoutMinutes') } }
-        # Beitritt, Lab-Benutzer, dazu Rechte, Freigaben und Basisordner (Reserve 30 Minuten)
+        # Join, lab users, plus permissions, shares and home folders (reserve 30 minutes)
         @{ Module = 'file-server-join.bicep'; RunCommand = 'Complete-FileServer'; Minutes = { (Get-FunctionMinute 'Initialize-FileServer.ps1' 'Wait-DomainJoinComplete') + (Get-ParameterDefault 'Initialize-FileServer.ps1' 'UserWaitMinutes') + 30 } }
-        # Sprachpaket (2 Versuche), Office, Remote Desktop Manager (Reserve 15 Minuten)
+        # Language pack (2 attempts), Office, Remote Desktop Manager (reserve 15 minutes)
         @{ Module = 'client.bicep'; RunCommand = 'Initialize-LabClient'; Minutes = { 2 * (Get-FunctionParameterDefault 'Initialize-LabClient.ps1' 'Invoke-LanguageInstall' 'TimeoutMinutes') + (Get-FunctionMinute 'Initialize-LabClient.ps1' 'Install-OfficeApp') + 15 } }
         @{ Module = 'client-join.bicep'; RunCommand = 'Complete-LabClient'; Minutes = { Get-FunctionMinute 'Initialize-LabClient.ps1' 'Wait-DomainJoin' } }
     ) {
         $internal = & $Minutes
         $internal | Should -BeGreaterThan 0
-        (Get-RunCommandTimeout -Module $Module -RunCommand $RunCommand) | Should -BeGreaterThan ($internal * 60) -Because "interne Wartezeiten bis $internal Minuten"
+        (Get-RunCommandTimeout -Module $Module -RunCommand $RunCommand) | Should -BeGreaterThan ($internal * 60) -Because "internal waits up to $internal minutes"
     }
 }
 
@@ -296,62 +296,62 @@ Describe 'Invoke-NativeCommand in <Name>' -ForEach $nativeScripts {
         . (Import-ScriptFunction -Path $Path -Name 'Invoke-NativeCommand')
     }
 
-    It 'liefert Exit-Code und stderr, ohne unter ErrorActionPreference Stop vorher zu werfen' {
+    It 'returns exit code and stderr without throwing first under ErrorActionPreference Stop' {
         $ErrorActionPreference = 'Stop'
         $command = Get-NativeTestCommand -ExitCode 3
         $result = Invoke-NativeCommand -FilePath $command.FilePath -ArgumentList $command.ArgumentList -NoThrow
         $result.ExitCode | Should -Be 3
-        ($result.Output -join ' ') | Should -Match 'stoerung'
+        ($result.Output -join ' ') | Should -Match 'failure'
     }
 
-    It 'wirft bei unerwartetem Exit-Code und akzeptiert erlaubte Exit-Codes' {
+    It 'throws on an unexpected exit code and accepts allowed exit codes' {
         $ErrorActionPreference = 'Stop'
         $command = Get-NativeTestCommand -ExitCode 5
         { Invoke-NativeCommand -FilePath $command.FilePath -ArgumentList $command.ArgumentList } | Should -Throw '*exit code 5*'
         (Invoke-NativeCommand -FilePath $command.FilePath -ArgumentList $command.ArgumentList -SuccessExitCodes 0, 5).ExitCode | Should -Be 5
     }
 
-    It 'wirft bei einem fehlenden Programm statt einen alten Exit-Code zu melden' {
+    It 'throws on a missing program instead of reporting an old exit code' {
         $ErrorActionPreference = 'Stop'
-        { Invoke-NativeCommand -FilePath 'gibt-es-nicht-lab.exe' -NoThrow } | Should -Throw
+        { Invoke-NativeCommand -FilePath 'does-not-exist-lab.exe' -NoThrow } | Should -Throw
     }
 }
 
-Describe 'Invoke-IcaclsCommand (Fileserver)' -Skip:(-not $isWindowsHost) {
+Describe 'Invoke-IcaclsCommand (file server)' -Skip:(-not $isWindowsHost) {
     BeforeAll {
         . (Import-ScriptFunction -Path (Join-Path $repoRoot 'scripts/Initialize-FileServer.ps1') -Name 'Invoke-NativeCommand', 'Invoke-IcaclsCommand')
         $log = New-Object -TypeName System.Collections.Generic.List[string]
         function Write-LabLog { param([string] $Message) $log.Add($Message) }
-        # Keine echten Wartezeiten im Test.
+        # No real waits in the test.
         function Start-Sleep { param([int] $Seconds) }
     }
 
-    It 'wiederholt Exit 1332 (SID noch nicht repliziert) und wirft danach' {
+    It 'repeats exit 1332 (SID not replicated yet) and throws afterwards' {
         $ErrorActionPreference = 'Stop'
         $log.Clear()
         { Invoke-IcaclsCommand -Arguments @($TestDrive, '/grant', '*S-1-5-21-1-2-3-99999:(R)') } | Should -Throw '*1332*'
         @($log | Where-Object { $_ -like 'SID not resolvable yet*' }).Count | Should -Be 19
     }
 
-    It 'nimmt Dateifehler mit -AllowFileErrors hin und wirft ohne' {
+    It 'accepts file errors with -AllowFileErrors and throws without' {
         $ErrorActionPreference = 'Stop'
-        $missing = Join-Path $TestDrive 'fehlt'
-        # Ohne /C: Exit 3 (Pfad nicht gefunden).
+        $missing = Join-Path $TestDrive 'missing'
+        # Without /C: exit 3 (path not found).
         { Invoke-IcaclsCommand -Arguments @($missing, '/setowner', '*S-1-5-18') } | Should -Throw
         { Invoke-IcaclsCommand -Arguments @($missing, '/setowner', '*S-1-5-18') -AllowFileErrors } | Should -Not -Throw
     }
 
-    It 'protokolliert Dateifehler, die icacls mit /C trotz Exit 0 meldet' {
+    It 'logs file errors that icacls reports with /C despite exit 0' {
         $ErrorActionPreference = 'Stop'
         $log.Clear()
-        $missing = Join-Path $TestDrive 'fehlt-auch'
+        $missing = Join-Path $TestDrive 'missing-too'
         { Invoke-IcaclsCommand -Arguments @($missing, '/setowner', '*S-1-5-18', '/C') -AllowFileErrors } | Should -Not -Throw
         @($log | Where-Object { $_ -like '*1 file(s) not processed*' }).Count | Should -Be 1
     }
 }
 
-Describe 'DPAPI-Secrets' -Skip:(-not $isWindowsHost) {
-    It 'Exchange: Save-InstallSecret und Get-InstallSecret ergeben die Kennwoerter wieder' {
+Describe 'DPAPI secrets' -Skip:(-not $isWindowsHost) {
+    It 'Exchange: Save-InstallSecret and Get-InstallSecret return the passwords' {
         . (Import-ScriptFunction -Path (Join-Path $repoRoot 'scripts/Install-ExchangeServer.ps1') -Name 'ConvertFrom-Base64String', 'Save-InstallSecret', 'Get-InstallSecret')
         function Protect-Directory { param([string] $Path) New-Item -Path $Path -ItemType Directory -Force | Out-Null }
         $SecretDir = Join-Path $TestDrive 'secrets-ex'
@@ -366,9 +366,9 @@ Describe 'DPAPI-Secrets' -Skip:(-not $isWindowsHost) {
         $secret.LabUserPassword | Should -BeExactly 'Lab-User-2'
     }
 
-    It 'DC: Save-PromotionSecret und Get-PromotionSecret ergeben die Base64-Werte wieder' {
+    It 'DC: Save-PromotionSecret and Get-PromotionSecret return the Base64 values' {
         . (Import-ScriptFunction -Path (Join-Path $repoRoot 'scripts/Install-DomainController.ps1') -Name 'Save-PromotionSecret', 'Get-PromotionSecret')
-        # icacls wuerde dem Testbenutzer den Zugriff entziehen.
+        # icacls would remove the access of the test user.
         function Invoke-NativeCommand { param([string] $FilePath, [string[]] $ArgumentList) }
         $SecretDir = Join-Path $TestDrive 'secrets-dc'
         $SecretFile = Join-Path $SecretDir 'promote.dat'
@@ -381,8 +381,8 @@ Describe 'DPAPI-Secrets' -Skip:(-not $isWindowsHost) {
     }
 }
 
-Describe 'Erneutes Deployment und AD-Domain' {
-    It 'DC: bricht als DC einer anderen Domain sofort ab (Lab vor .internal), bei gleicher Domain nicht' {
+Describe 'Repeated deployment and AD domain' {
+    It 'DC: stops at once as DC of another domain (lab before .internal), not with the same domain' {
         . (Import-ScriptFunction -Path (Join-Path $repoRoot 'scripts/Install-DomainController.ps1') -Name 'Invoke-InstallPhase')
         function Write-LabLog { param([string] $Message) }
         function Get-CimInstance { param([string] $ClassName) [pscustomobject]@{ DomainRole = 5; Domain = 'abc.intern' } }
@@ -392,13 +392,13 @@ Describe 'Erneutes Deployment und AD-Domain' {
         { Invoke-InstallPhase } | Should -Not -Throw
     }
 
-    It 'Test-LabDeployment: AD-Domain nur aus dem DC-Modul desselben Deployments, sonst aus der Ausgabe' {
+    It 'Test-LabDeployment: AD domain only from the DC module of the same deployment, otherwise from the output' {
         . (Import-ScriptFunction -Path (Join-Path $repoRoot 'tools/Test-LabDeployment.ps1') -Name 'Get-LabDomain')
-        $main = [pscustomobject]@{ name = 'lab'; properties = [pscustomobject]@{ correlationId = 'neu'; outputs = $null } }
-        $newDc = [pscustomobject]@{ name = 'domain-controller'; properties = [pscustomobject]@{ correlationId = 'neu'; parameters = [pscustomobject]@{ domainName = [pscustomobject]@{ value = 'abc.internal' } } } }
-        $oldDc = [pscustomobject]@{ name = 'domain-controller'; properties = [pscustomobject]@{ correlationId = 'alt'; parameters = [pscustomobject]@{ domainName = [pscustomobject]@{ value = 'abc.intern' } } } }
+        $main = [pscustomobject]@{ name = 'lab'; properties = [pscustomobject]@{ correlationId = 'new'; outputs = $null } }
+        $newDc = [pscustomobject]@{ name = 'domain-controller'; properties = [pscustomobject]@{ correlationId = 'new'; parameters = [pscustomobject]@{ domainName = [pscustomobject]@{ value = 'abc.internal' } } } }
+        $oldDc = [pscustomobject]@{ name = 'domain-controller'; properties = [pscustomobject]@{ correlationId = 'old'; parameters = [pscustomobject]@{ domainName = [pscustomobject]@{ value = 'abc.intern' } } } }
         Get-LabDomain -Main $main -Deployments @($main, $newDc) | Should -BeExactly 'abc.internal'
-        # Modul eines frueheren Labs in derselben Gruppe, neues DC-Modul noch nicht gestartet: Domain unbekannt.
+        # Module of an earlier lab in the same group, new DC module not started yet: domain unknown.
         Get-LabDomain -Main $main -Deployments @($main, $oldDc) | Should -BeExactly ''
         Get-LabDomain -Main $main -Deployments @($main) | Should -BeExactly ''
         $main.properties.outputs = [pscustomobject]@{ adDomain = [pscustomobject]@{ value = 'abc.internal' } }

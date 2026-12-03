@@ -1,13 +1,13 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0.0' }
 
-# Prueft die Dokumentation: Links und Anker in allen Markdown-Dateien ausserhalb von .claude und in den
-# Issue-Formularen, Links auf Vorlagen und die Sprachstruktur. Deutsch und Englisch gibt es nur in
-# scripts/data/<Sprache> und training/<Sprache>; alles andere ist Englisch und hat keinen Sprachumschalter.
+# Checks the documentation: links and anchors in all Markdown files outside .claude and in the
+# issue forms, links to templates and the language structure. German and English exist only in
+# scripts/data/<language> and training/<language>; everything else is English and has no language switch.
 
 BeforeDiscovery {
     $repoRoot = Split-Path -Path $PSScriptRoot -Parent
-    # -Force, weil pwsh unter Linux Ordner mit Punkt (.github) sonst auslaesst. Gefiltert wird der Pfad relativ
-    # zum Repository, damit ein Repository unter einem Ordner wie .claude/worktrees nicht herausfaellt.
+    # -Force, because pwsh on Linux otherwise skips folders starting with a dot (.github). The filter uses the path
+    # relative to the repository, so that a repository below a folder like .claude/worktrees does not drop out.
     $docFiles = @(
         Get-ChildItem -LiteralPath $repoRoot -Recurse -File -Force -Filter '*.md'
         Get-ChildItem -LiteralPath (Join-Path $repoRoot '.github/ISSUE_TEMPLATE') -File -Force -Filter '*.yml'
@@ -21,9 +21,9 @@ BeforeAll {
     $repoRoot = Split-Path -Path $PSScriptRoot -Parent
     $repoUrl = 'https://github\.com/sredlin/TraineeLab'
     $languages = 'de', 'en'
-    # Mittelpunkt des Sprachumschalters; die Testdatei bleibt ASCII.
+    # Middle dot of the language switch; the test file stays ASCII.
     $dot = [string][char]0x00B7
-    # Eine Zeile, die English und Deutsch nennt und eines davon verlinkt, ist ein Sprachumschalter.
+    # A line that names English and Deutsch and links one of them is a language switch.
     $switcherPattern = '(?m)^(?=.*\bEnglish\b)(?=.*\bDeutsch\b).*\[(English|Deutsch)\]\('
 
     function Get-RelativePath([string]$FullName) {
@@ -39,8 +39,8 @@ BeforeAll {
             Where-Object { (Get-RelativePath -FullName $_.FullName) -notmatch '^\.(git|vs|vscode|claude)/' }
     }
 
-    # Zeilen ausserhalb von Codebloecken. Ein Block endet erst mit einem Zaun aus demselben Zeichen, der
-    # mindestens so lang ist wie der oeffnende.
+    # Lines outside code blocks. A block ends only with a fence of the same character that is
+    # at least as long as the opening one.
     function Get-ProseLine([string]$Path) {
         $fence = $null
         foreach ($line in ((Get-DocText -Path $Path) -split '\r?\n')) {
@@ -53,8 +53,8 @@ BeforeAll {
         }
     }
 
-    # Anker wie GitHub aus dem dargestellten Text: Linkziele und HTML-Tags fallen weg, dann klein, nur Buchstaben,
-    # Ziffern, Leerzeichen, - und _; Leerzeichen werden zu -, doppelte Ueberschriften bekommen -1, -2 usw.
+    # Anchors like GitHub from the rendered text: link targets and HTML tags are dropped, then lower case, only letters,
+    # digits, spaces, - and _; spaces become -, duplicate headings get -1, -2 and so on.
     function Get-Anchor([string]$Path) {
         $seen = @{}
         $anchors = New-Object System.Collections.Generic.List[string]
@@ -77,8 +77,8 @@ BeforeAll {
         , $anchors.ToArray()
     }
 
-    # Relative Links (Markdown, Referenzen, href und src) ausserhalb von Code und absolute Links auf Dateien in
-    # diesem Repository (blob/main, tree/main).
+    # Relative links (Markdown, references, href and src) outside code and absolute links to files in
+    # this repository (blob/main, tree/main).
     function Get-LinkTarget([string]$Path) {
         $prose = [regex]::Replace(((Get-ProseLine -Path $Path) -join "`n"), '`[^`\n]+`', '')
         $relativeLinks = @(
@@ -105,23 +105,23 @@ BeforeAll {
     }
 }
 
-Describe 'Dokument <Name>' -ForEach $docFiles {
+Describe 'Document <Name>' -ForEach $docFiles {
     BeforeAll {
         $links = @(Get-LinkTarget -Path $Path)
     }
 
-    It 'verlinkt nur Dateien und Ordner, die es gibt' {
+    It 'links only to files and folders that exist' {
         @($links | Where-Object { -not (Test-Path -LiteralPath $_.File) } | ForEach-Object Link) | Should -BeNullOrEmpty
     }
 
-    It 'verlinkt nur Anker, die es in der Zieldatei gibt' {
+    It 'links only to anchors that exist in the target file' {
         @($links | Where-Object {
                 $_.Anchor -and $_.File -like '*.md' -and (Test-Path -LiteralPath $_.File -PathType Leaf) -and
                 (Get-Anchor -Path $_.File) -notcontains [uri]::UnescapeDataString($_.Anchor)
             } | ForEach-Object Link) | Should -BeNullOrEmpty
     }
 
-    It 'verweist nur auf Issue- und PR-Vorlagen, die es gibt' {
+    It 'refers only to issue and PR templates that exist' {
         $templatePattern = $repoUrl + '/(issues/new|compare/[^?\s)]*)\?(?:[^\s)#]*&)?template=([\w.-]+)'
         $missing = foreach ($match in [regex]::Matches((Get-DocText -Path $Path), $templatePattern)) {
             $folder = if ($match.Groups[1].Value -eq 'issues/new') { '.github/ISSUE_TEMPLATE' } else { '.github/PULL_REQUEST_TEMPLATE' }
@@ -131,8 +131,8 @@ Describe 'Dokument <Name>' -ForEach $docFiles {
     }
 }
 
-Describe 'Sprachstruktur' {
-    It 'hat Sprachordner und -dateien nur unter scripts/data und training' {
+Describe 'Language structure' {
+    It 'has language folders and files only under scripts/data and training' {
         $found = Get-ChildItem -LiteralPath $repoRoot -Force | Where-Object { $_.Name -notin '.git', '.vs', '.vscode', '.claude' } |
             ForEach-Object { $_; if ($_.PSIsContainer) { Get-ChildItem -LiteralPath $_.FullName -Recurse -Force } } |
             Where-Object { $_.Name -match $(if ($_.PSIsContainer) { '^(de|en)([-_][a-z]{2})?$' } else { '\.(de|en)\.md$' }) } |
@@ -141,7 +141,7 @@ Describe 'Sprachstruktur' {
         @($found) | Should -BeNullOrEmpty
     }
 
-    It 'hat Sprachumschalter nur unter training/de und training/en' {
+    It 'has language switches only under training/de and training/en' {
         $withSwitcher = Get-DocFile | Where-Object {
             (Get-RelativePath -FullName $_.FullName) -notmatch '^training/(de|en)/' -and
             ((Get-ProseLine -Path $_.FullName) -join "`n") -match $switcherPattern
@@ -150,7 +150,7 @@ Describe 'Sprachstruktur' {
     }
 }
 
-Describe 'Ausbildungsinhalte unter training' -Skip:(-not $hasTraining) {
+Describe 'Training content under training' -Skip:(-not $hasTraining) {
     BeforeAll {
         function Get-TrainingFile([string]$Language) {
             $base = Join-Path $repoRoot "training/$Language"
@@ -160,22 +160,22 @@ Describe 'Ausbildungsinhalte unter training' -Skip:(-not $hasTraining) {
         }
     }
 
-    It 'enthaelt genau die Sprachordner de und en' {
+    It 'contains exactly the language folders de and en' {
         $entries = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'training') -Force | ForEach-Object Name)
-        $problems = @($languages | Where-Object { $entries -notcontains $_ } | ForEach-Object { "fehlt: training/$_" }) +
-            @($entries | Where-Object { $languages -notcontains $_ } | ForEach-Object { "zusaetzlich: training/$_" })
+        $problems = @($languages | Where-Object { $entries -notcontains $_ } | ForEach-Object { "missing: training/$_" }) +
+            @($entries | Where-Object { $languages -notcontains $_ } | ForEach-Object { "extra: training/$_" })
         $problems | Should -BeNullOrEmpty
     }
 
-    It 'hat in de und en dieselben Dateien' {
+    It 'has the same files in de and en' {
         $german = @(Get-TrainingFile -Language 'de')
         $english = @(Get-TrainingFile -Language 'en')
-        $different = @($german | Where-Object { $english -notcontains $_ } | ForEach-Object { "nur de: $_" }) +
-            @($english | Where-Object { $german -notcontains $_ } | ForEach-Object { "nur en: $_" })
+        $different = @($german | Where-Object { $english -notcontains $_ } | ForEach-Object { "only de: $_" }) +
+            @($english | Where-Object { $german -notcontains $_ } | ForEach-Object { "only en: $_" })
         $different | Should -BeNullOrEmpty
     }
 
-    It 'hat in Zeile 3 den Sprachumschalter auf die gleichnamige Datei' {
+    It 'has the language switch to the file of the same name in line 3' {
         $wrong = foreach ($language in $languages) {
             $other = if ($language -eq 'de') { 'en' } else { 'de' }
             foreach ($relativePath in (Get-TrainingFile -Language $language | Where-Object { $_ -like '*.md' })) {
