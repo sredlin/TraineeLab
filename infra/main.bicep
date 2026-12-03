@@ -7,7 +7,7 @@ targetScope = 'resourceGroup'
 // Parameter
 // ---------------------------------------------------------------------------------------------
 
-@description('Initials of the trainee (3 letters, e.g. abc). Used for names such as vm-abc-dc01 and ABC-DC01, the AD domain abc.intern and the subdomain abc.lab.example.com when parentDnsZoneName is lab.example.com.')
+@description('Initials of the trainee (3 letters a-z, e.g. abc). Used for names such as vm-abc-dc01 and ABC-DC01, the AD domain abc.intern and the subdomain abc.lab.example.com when parentDnsZoneName is lab.example.com.')
 @minLength(3)
 @maxLength(3)
 param trainee string
@@ -33,7 +33,7 @@ param adminPassword string
 @secure()
 param labUserPassword string
 
-@description('Source for RDP to the Exchange server and the client, e.g. your own public IP as 203.0.113.10/32. Never "*", "Internet" or 0.0.0.0/0: that opens RDP to the whole internet, and the template does not check it.')
+@description('Source for RDP to the Exchange server and the client, e.g. your own public IP as 203.0.113.10/32. The template rejects "*", "Any", "Internet" and 0.0.0.0/0, because they open RDP to the whole internet.')
 param allowedRdpSourcePrefix string
 
 @description('Source for HTTP/HTTPS (OWA, ECP, Outlook, Autodiscover) to the Exchange server. Empty = same as RDP. "Internet" also makes ECP with the admin sign-in public, and also opens SMTP if smtpSourcePrefix is empty.')
@@ -191,8 +191,22 @@ param tags object = {}
 // Variablen
 // ---------------------------------------------------------------------------------------------
 
-var traineeLower = toLower(trainee)
-var traineeUpper = toUpper(trainee)
+// Eingaben pruefen, die das Portal nicht pruefen kann (Bicep kennt kein Muster fuer Parameter). Die
+// geprueften Werte ersetzen die Parameter ueberall; fail() bricht damit schon die Vorabpruefung des
+// Deployments ab, bevor eine Ressource entsteht.
+var letters = 'abcdefghijklmnopqrstuvwxyz'
+var digits = '0123456789'
+var traineeIsLetters = empty(filter(range(0, length(trainee)), i => !contains(letters, toLower(substring(trainee, i, 1)))))
+var traineeChecked = traineeIsLetters ? trainee : fail('trainee: use three letters a-z, e.g. abc. Digits, umlauts and other characters break computer, domain and DNS names')
+var openSources = ['*', 'any', 'internet', '0.0.0.0/0']
+var rdpSourcePrefix = contains(openSources, toLower(trim(allowedRdpSourcePrefix))) ? fail('allowedRdpSourcePrefix: "${allowedRdpSourcePrefix}" opens RDP to the whole internet. Use your own public IP, e.g. 203.0.113.10/32') : allowedRdpSourcePrefix
+var shutdownIsDigits = empty(filter(range(0, length(autoShutdownTime)), i => !contains(digits, substring(autoShutdownTime, i, 1))))
+// Ternaer statt &&: int() darf nur bei Ziffern laufen.
+var shutdownIsTime = shutdownIsDigits ? int(substring(autoShutdownTime, 0, 2)) < 24 && int(substring(autoShutdownTime, 2, 2)) < 60 : false
+var shutdownTime = shutdownIsTime ? autoShutdownTime : fail('autoShutdownTime: "${autoShutdownTime}" is not a time in HHmm format, e.g. 1900 for 7 pm')
+
+var traineeLower = toLower(traineeChecked)
+var traineeUpper = toUpper(traineeChecked)
 var adDomainName = '${traineeLower}.intern'
 var publicDomainName = '${traineeLower}.${parentDnsZoneName}'
 var companyOu = 'LEARN-${traineeLower}'
@@ -238,7 +252,7 @@ var subnets = [
   }
 ]
 
-var webSourcePrefix = empty(exchangePublishedSourcePrefix) ? allowedRdpSourcePrefix : exchangePublishedSourcePrefix
+var webSourcePrefix = empty(exchangePublishedSourcePrefix) ? rdpSourcePrefix : exchangePublishedSourcePrefix
 
 var allTags = union(tags, {
   workload: 'exchange-lab'
@@ -260,7 +274,7 @@ module network 'modules/network.bicep' = {
     subnets: subnets
     nsgName: names.nsg
     exchangePrivateIp: exchangePrivateIp
-    allowedRdpSourcePrefix: allowedRdpSourcePrefix
+    allowedRdpSourcePrefix: rdpSourcePrefix
     exchangePublishedSourcePrefix: webSourcePrefix
     smtpSourcePrefix: empty(smtpSourcePrefix) ? webSourcePrefix : smtpSourcePrefix
     publicIpName: names.exchangePublicIp
@@ -556,7 +570,7 @@ module exchangeShutdown 'modules/auto-shutdown.bicep' = {
     location: location
     tags: allTags
     vmName: names.exchangeVm
-    shutdownTime: autoShutdownTime
+    shutdownTime: shutdownTime
     timeZoneId: autoShutdownTimeZone
   }
   dependsOn: [
@@ -571,7 +585,7 @@ module secondDcShutdown 'modules/auto-shutdown.bicep' = if (deploySecondDc) {
     location: location
     tags: allTags
     vmName: names.dc2Vm
-    shutdownTime: autoShutdownTime
+    shutdownTime: shutdownTime
     timeZoneId: autoShutdownTimeZone
   }
   dependsOn: [
@@ -585,7 +599,7 @@ module clientShutdown 'modules/auto-shutdown.bicep' = if (deployClient) {
     location: location
     tags: allTags
     vmName: names.clientVm
-    shutdownTime: autoShutdownTime
+    shutdownTime: shutdownTime
     timeZoneId: autoShutdownTimeZone
   }
   dependsOn: [
@@ -599,7 +613,7 @@ module fileServerShutdown 'modules/auto-shutdown.bicep' = if (deployFileServer) 
     location: location
     tags: allTags
     vmName: names.fsVm
-    shutdownTime: autoShutdownTime
+    shutdownTime: shutdownTime
     timeZoneId: autoShutdownTimeZone
   }
   dependsOn: [

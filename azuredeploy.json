@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.40.2.10011",
-      "templateHash": "10987229973934681849"
+      "templateHash": "11914236921925430488"
     },
     "name": "TraineeLab",
     "description": "Trainee lab of a fictional company in Azure: domain controller, Exchange Server SE and file server on Windows Server 2025 plus a Windows 11 client, fully configured (split DNS, certificate, URLs, mailboxes, sample data)."
@@ -16,7 +16,7 @@
       "minLength": 3,
       "maxLength": 3,
       "metadata": {
-        "description": "Initials of the trainee (3 letters, e.g. abc). Used for names such as vm-abc-dc01 and ABC-DC01, the AD domain abc.intern and the subdomain abc.lab.example.com when parentDnsZoneName is lab.example.com."
+        "description": "Initials of the trainee (3 letters a-z, e.g. abc). Used for names such as vm-abc-dc01 and ABC-DC01, the AD domain abc.intern and the subdomain abc.lab.example.com when parentDnsZoneName is lab.example.com."
       }
     },
     "labLanguage": {
@@ -59,7 +59,7 @@
     "allowedRdpSourcePrefix": {
       "type": "string",
       "metadata": {
-        "description": "Source for RDP to the Exchange server and the client, e.g. your own public IP as 203.0.113.10/32. Never \"*\", \"Internet\" or 0.0.0.0/0: that opens RDP to the whole internet, and the template does not check it."
+        "description": "Source for RDP to the Exchange server and the client, e.g. your own public IP as 203.0.113.10/32. The template rejects \"*\", \"Any\", \"Internet\" and 0.0.0.0/0, because they open RDP to the whole internet."
       }
     },
     "exchangePublishedSourcePrefix": {
@@ -307,8 +307,22 @@
     }
   },
   "variables": {
-    "traineeLower": "[toLower(parameters('trainee'))]",
-    "traineeUpper": "[toUpper(parameters('trainee'))]",
+    "letters": "abcdefghijklmnopqrstuvwxyz",
+    "digits": "0123456789",
+    "traineeIsLetters": "[empty(filter(range(0, length(parameters('trainee'))), lambda('i', not(contains(variables('letters'), toLower(substring(parameters('trainee'), lambdaVariables('i'), 1)))))))]",
+    "traineeChecked": "[if(variables('traineeIsLetters'), parameters('trainee'), fail('trainee: use three letters a-z, e.g. abc. Digits, umlauts and other characters break computer, domain and DNS names'))]",
+    "openSources": [
+      "*",
+      "any",
+      "internet",
+      "0.0.0.0/0"
+    ],
+    "rdpSourcePrefix": "[if(contains(variables('openSources'), toLower(trim(parameters('allowedRdpSourcePrefix')))), fail(format('allowedRdpSourcePrefix: \"{0}\" opens RDP to the whole internet. Use your own public IP, e.g. 203.0.113.10/32', parameters('allowedRdpSourcePrefix'))), parameters('allowedRdpSourcePrefix'))]",
+    "shutdownIsDigits": "[empty(filter(range(0, length(parameters('autoShutdownTime'))), lambda('i', not(contains(variables('digits'), substring(parameters('autoShutdownTime'), lambdaVariables('i'), 1))))))]",
+    "shutdownIsTime": "[if(variables('shutdownIsDigits'), and(less(int(substring(parameters('autoShutdownTime'), 0, 2)), 24), less(int(substring(parameters('autoShutdownTime'), 2, 2)), 60)), false())]",
+    "shutdownTime": "[if(variables('shutdownIsTime'), parameters('autoShutdownTime'), fail(format('autoShutdownTime: \"{0}\" is not a time in HHmm format, e.g. 1900 for 7 pm', parameters('autoShutdownTime'))))]",
+    "traineeLower": "[toLower(variables('traineeChecked'))]",
+    "traineeUpper": "[toUpper(variables('traineeChecked'))]",
     "adDomainName": "[format('{0}.intern', variables('traineeLower'))]",
     "publicDomainName": "[format('{0}.{1}', variables('traineeLower'), parameters('parentDnsZoneName'))]",
     "companyOu": "[format('LEARN-{0}', variables('traineeLower'))]",
@@ -348,7 +362,7 @@
         }
       }
     ],
-    "webSourcePrefix": "[if(empty(parameters('exchangePublishedSourcePrefix')), parameters('allowedRdpSourcePrefix'), parameters('exchangePublishedSourcePrefix'))]",
+    "webSourcePrefix": "[if(empty(parameters('exchangePublishedSourcePrefix')), variables('rdpSourcePrefix'), parameters('exchangePublishedSourcePrefix'))]",
     "allTags": "[union(parameters('tags'), createObject('workload', 'exchange-lab', 'trainee', variables('traineeLower'), 'managedBy', 'bicep'))]"
   },
   "resources": [
@@ -384,7 +398,7 @@
             "value": "[variables('exchangePrivateIp')]"
           },
           "allowedRdpSourcePrefix": {
-            "value": "[parameters('allowedRdpSourcePrefix')]"
+            "value": "[variables('rdpSourcePrefix')]"
           },
           "exchangePublishedSourcePrefix": {
             "value": "[variables('webSourcePrefix')]"
@@ -3919,7 +3933,7 @@
             "value": "[variables('names').exchangeVm]"
           },
           "shutdownTime": {
-            "value": "[parameters('autoShutdownTime')]"
+            "value": "[variables('shutdownTime')]"
           },
           "timeZoneId": {
             "value": "[parameters('autoShutdownTimeZone')]"
@@ -4018,7 +4032,7 @@
             "value": "[variables('names').dc2Vm]"
           },
           "shutdownTime": {
-            "value": "[parameters('autoShutdownTime')]"
+            "value": "[variables('shutdownTime')]"
           },
           "timeZoneId": {
             "value": "[parameters('autoShutdownTimeZone')]"
@@ -4117,7 +4131,7 @@
             "value": "[variables('names').clientVm]"
           },
           "shutdownTime": {
-            "value": "[parameters('autoShutdownTime')]"
+            "value": "[variables('shutdownTime')]"
           },
           "timeZoneId": {
             "value": "[parameters('autoShutdownTimeZone')]"
@@ -4216,7 +4230,7 @@
             "value": "[variables('names').fsVm]"
           },
           "shutdownTime": {
-            "value": "[parameters('autoShutdownTime')]"
+            "value": "[variables('shutdownTime')]"
           },
           "timeZoneId": {
             "value": "[parameters('autoShutdownTimeZone')]"

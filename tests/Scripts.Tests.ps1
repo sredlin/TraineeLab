@@ -378,6 +378,40 @@ Describe 'azuredeploy.json' {
         $template.parameters.autoShutdownTime.maxLength | Should -Be 4
     }
 
+    It 'prueft Kuerzel, RDP-Quelle und Abschaltzeit mit fail() schon vor dem Deployment' {
+        # Bicep kennt kein Muster fuer Parameter. main.bicep prueft in Variablen mit fail(); diese ersetzen die
+        # Parameter ueberall, sonst laeuft ein ungeprueftes Kuerzel, eine offene RDP-Quelle oder eine falsche Zeit durch.
+        $template.variables.traineeChecked | Should -Match '^\[if\(variables\(''traineeIsLetters''\), parameters\(''trainee''\), fail\('
+        $template.variables.letters | Should -BeExactly 'abcdefghijklmnopqrstuvwxyz'
+        $template.variables.traineeIsLetters | Should -Match 'contains\(variables\(''letters''\), toLower\(substring\(parameters\(''trainee''\)'
+        $template.variables.rdpSourcePrefix | Should -Match 'contains\(variables\(''openSources''\), toLower\(trim\(parameters\(''allowedRdpSourcePrefix''\)\)\)\), fail\('
+        @($template.variables.openSources) | Should -Be @('*', 'any', 'internet', '0.0.0.0/0')
+        $template.variables.shutdownIsTime | Should -Match 'less\(int\(substring\(parameters\(''autoShutdownTime''\), 0, 2\)\), 24\)'
+        $template.variables.shutdownIsTime | Should -Match 'less\(int\(substring\(parameters\(''autoShutdownTime''\), 2, 2\)\), 60\)'
+        $template.variables.shutdownTime | Should -Match '^\[if\(variables\(''shutdownIsTime''\), parameters\(''autoShutdownTime''\), fail\('
+
+        function Get-StringLeaf {
+            param($Value)
+            if ($null -eq $Value) { return }
+            if ($Value -is [string]) { $Value }
+            elseif ($Value -is [System.Management.Automation.PSCustomObject]) { foreach ($p in $Value.PSObject.Properties) { Get-StringLeaf $p.Value } }
+            elseif ($Value -is [System.Collections.IEnumerable]) { foreach ($v in $Value) { Get-StringLeaf $v } }
+        }
+        # Aeussere Ebene: Variablen, Modulparameter, Namen, Bedingungen und Ausgaben (die Module selbst haben eigene Parameter).
+        $usage = @(foreach ($p in $template.variables.PSObject.Properties) { foreach ($s in Get-StringLeaf $p.Value) { [pscustomobject]@{ Ort = "variables.$($p.Name)"; Text = $s } } })
+        $usage += @(foreach ($r in $template.resources) { foreach ($s in Get-StringLeaf @($r.name, $r.condition, $r.properties.parameters)) { [pscustomobject]@{ Ort = 'Modul'; Text = $s } } })
+        $usage += @(foreach ($s in Get-StringLeaf $template.outputs) { [pscustomobject]@{ Ort = 'Ausgabe'; Text = $s } })
+        $checks = [ordered]@{
+            trainee                = 'variables.traineeChecked', 'variables.traineeIsLetters'
+            allowedRdpSourcePrefix = @('variables.rdpSourcePrefix')
+            autoShutdownTime       = 'variables.shutdownIsDigits', 'variables.shutdownIsTime', 'variables.shutdownTime'
+        }
+        foreach ($name in $checks.Keys) {
+            $found = @($usage | Where-Object { $_.Text -match "parameters\('$name'\)" } | ForEach-Object { $_.Ort } | Sort-Object -Unique)
+            $found | Should -Be @($checks[$name] | Sort-Object) -Because "$name darf nur in seiner Pruefung vorkommen"
+        }
+    }
+
     It 'bietet die Zeitzone der Abschaltzeit als Auswahl an (Standard W. Europe)' {
         $timeZone = $template.parameters.autoShutdownTimeZone
         $timeZone.defaultValue | Should -Be 'W. Europe Standard Time'
@@ -885,6 +919,7 @@ Describe 'infra/main.bicep' {
         foreach ($module in $shutdownModules) {
             $module | Should -Not -Match 'empty\(autoShutdownTime\)'
             $module | Should -Match 'timeZoneId: autoShutdownTimeZone'
+            $module | Should -Match 'shutdownTime: shutdownTime\b'
         }
     }
 
