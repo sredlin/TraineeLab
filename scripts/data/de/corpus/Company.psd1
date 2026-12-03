@@ -1,6 +1,6 @@
-﻿# Drehbuch der fiktiven Mustermann Medien GmbH (siehe README.md).
-# Jahresangaben sind relativ zum Stichtag der Erzeugung (YearsAgo). Alle Daten sind fiktiv:
-# Domains nur *.example.com/org/net, Rufnummern nur aus den Bereichen der Bundesnetzagentur fuer Medienproduktionen.
+﻿# Storyline of the fictional Mustermann Medien GmbH (see README.md).
+# Years are relative to the reference date of the generation (YearsAgo). All data is fictional:
+# domains only *.example.com/org/net, phone numbers only from the Bundesnetzagentur ranges for media productions.
 @{
     Company       = @{
         Name     = 'Mustermann Medien GmbH'
@@ -14,19 +14,19 @@
         VatId    = 'USt-IdNr. DE000000000'
         Managers = 'Geschäftsführung: Max Mustermann, Erika Mustermann'
         Support  = '+49 30 23125-777'
-        # Logo der neuen CI: Wortmarke in zwei Zeilen.
+        # Logo of the new CI: word mark in two lines.
         Wordmark = @('Mustermann', 'Medien')
-        # Key: HQ = Zentrale, Branch = Niederlassung. Code = Kuerzel in Geraetenamen, Dial = Durchwahl ({0} = Nebenstelle).
+        # Key: HQ = head office, Branch = branch office. Code = short code in device names, Dial = direct dial ({0} = extension).
         Sites    = @(
             @{ Key = 'HQ'; Code = 'BER'; Name = 'Berlin'; Street = 'Weg 1'; OldStreet = 'Kastanienallee 8'; PostalCode = '10117'; City = 'Berlin'; Phone = '+49 30 23125-000'; Fax = '+49 30 23125-099'; Dial = '+49 30 23125-{0:D3}'; OpenedYearsAgo = 12; Lead = 'MMustermann' }
             @{ Key = 'Branch'; Code = 'HAM'; Name = 'Hamburg'; Street = 'Ring 1'; PostalCode = '20257'; City = 'Hamburg'; Phone = '+49 40 66969-000'; Fax = '+49 40 66969-099'; Dial = '+49 40 66969-{0:D3}'; OpenedYearsAgo = 7; Lead = 'CHerz' }
         )
     }
 
-    # Sprache und Land. Country waehlt die Erzeugung von Steuer-ID, Sozialversicherungs-, Ausweisnummer und IBAN.
-    # Money: {0} = Betrag im Format N2 der Culture. Vat, Mileage (je Entfernungseinheit), Allowance, Tax, Social: Saetze.
-    # Mobiles: Format mit {0} = Min + Zufall unter Span. PostalCodes: Ort = @(Format, Min, Anzahl), sonst PostalCode.
-    # StreetLine: {0} = Strasse, {1} = Hausnummer. CityLine: {0} = Postleitzahl, {1} = Ort.
+    # Language and country. Country selects how tax ID, social security number, ID card number and IBAN are generated.
+    # Money: {0} = amount in format N2 of the Culture. Vat, Mileage (per distance unit), Allowance, Tax, Social: rates.
+    # Mobiles: format with {0} = Min + random below Span. PostalCodes: town = @(format, Min, count), otherwise PostalCode.
+    # StreetLine: {0} = street, {1} = house number. CityLine: {0} = postal code, {1} = town.
     Locale        = @{
         Culture = 'de-DE'; Country = 'DE'; Date = 'dd.MM.yyyy'; ReceiptDate = 'dd.MM.yyyy  HH:mm'; Money = '{0} €'; ListSeparator = ';'; PdfZone = '+01''00'''
         StreetLine = '{0} {1}'; CityLine = '{0} {1}'
@@ -36,24 +36,24 @@
         Mobiles = @(@{ Format = '+49 171 39200{0:D2}'; Min = 12; Span = 88 }, @{ Format = '+49 176 040690{0:D2}'; Min = 0; Span = 100 })
         PostalCodes = @{ Berlin = @('{0}', 10115, 2400); Hamburg = @('{0}', 20095, 2600); Potsdam = @('{0}', 14467, 10) }; PostalCode = '12345'
         TaxClasses = @('I', 'I', 'III', 'IV', 'IV', 'V')
-        # Musterausweis: diese Person erhaelt die amtliche Musternummer und dieses Geburtsdatum.
+        # Specimen ID card: this person gets the official specimen number and this date of birth.
         Specimen = @{ Name = 'Erika Mustermann'; Birth = '1964-08-12' }
     }
 
-    # Freigabepfade relativ zu Root aus FileServer.psd1 (Test). Im Archiv heisst ein Bereich wie der letzte Pfadteil.
+    # Share paths relative to Root from FileServer.psd1 (test). In the archive an area is named like the last part of the path.
     Paths         = @{
         Management = 'Abteilungen\Geschaeftsleitung'; Marketing = 'Abteilungen\Marketing'; Accounting = 'Abteilungen\Buchhaltung'; HR = 'Abteilungen\Personal'
         Sales = 'Abteilungen\Vertrieb'; IT = 'Abteilungen\IT'; General = 'Abteilungen\Allgemein'; Projects = 'Projekte'; Home = 'Home'; Scans = 'Scans'; Archive = 'Archiv'
     }
 
-    # Wer welche Aufgabe im Drehbuch hat (SamAccountName aus Employees). Liste = Nachfolge: die erste am Datum beschaeftigte Person.
+    # Who has which role in the storyline (SamAccountName from Employees). List = succession: the first person employed at the date.
     Roles         = @{ Ceo = 'MMustermann'; ManagingDirector = 'EMustermann'; Accountant = @('DHoffmann', 'PradeepG'); Office = @('NPohl', 'JoniS'); Designer = 'VSpula'; PrivateFiles = 'JFrick'; Intern = 'PPraktikant' }
 
-    # Anzeigenamen der IDs in Employees.Department und Customers.Industry bzw. Texts-*.Industry.
+    # Display names of the IDs in Employees.Department and Customers.Industry or Texts-*.Industry.
     Departments   = @{ Management = 'Geschäftsleitung'; Marketing = 'Marketing'; Accounting = 'Buchhaltung'; HR = 'Personal'; Sales = 'Vertrieb'; IT = 'IT' }
     Industries    = @{ Retail = 'Handel'; Hospitality = 'Gastronomie'; Hotel = 'Hotellerie'; Crafts = 'Handwerk'; Health = 'Gesundheit'; Education = 'Bildung'; Leisure = 'Freizeit'; RealEstate = 'Immobilien'; Energy = 'Energie'; IT = 'IT'; Club = 'Verein'; Culture = 'Kultur' }
 
-    # Regulaere Ausdruecke auf Vornamen, Kontakte, Projektnamen und Texte. Seasons: erster Treffer bestimmt den Startmonat (+ Zufall unter Spread).
+    # Regular expressions on first names, contacts, project names and texts. Seasons: the first match sets the start month (+ random below Spread).
     Patterns      = @{
         Female = '(a|e|ine|ia|ja)$'; AcademicTitle = '^(Dr\.|Prof\.)$'; Report = 'Kampagne|Aktion|Mailing|Social|Saison|Neujahr'; Thanks = 'Danke'; Invitation = 'Einladung'
         Agreements = @{ Move = 'Miet'; Scanner = 'Leasing'; FrameworkContract = 'Rahmen' }
@@ -66,7 +66,7 @@
         )
     }
 
-    # Namen in Office-Dateien wie in der deutschen Oberflaeche (Folienmaster, Platzhalter, Standardblatt).
+    # Names in Office files as in the German user interface (slide master, placeholders, default sheet).
     Office        = @{
         Picture = 'Grafik'; Sheet = 'Tabelle'; Title = 'Titel'; Subtitle = 'Untertitel'; Content = 'Inhalt'; Text = 'Text'; Image = 'Bild'
         TitlePlaceholder = 'Titelplatzhalter'; TextPlaceholder = 'Textplatzhalter'; SlideImage = 'Folienbildplatzhalter'; Notes = 'Notizenplatzhalter'
@@ -76,14 +76,14 @@
         Layouts = @{ Title = 'Titelfolie'; Content = 'Titel und Inhalt'; ImageRight = 'Text und Bild'; ImageFull = 'Bild ganzseitig'; Section = 'Abschnitt'; Closing = 'Abschluss' }
     }
 
-    # Corporate Identity vor und nach dem Rebranding. Farben RGB, Schriften muessen unter Windows vorhanden sein.
+    # Corporate identity before and after the rebranding. Colors RGB, fonts must exist on Windows.
     Ci            = @{
         RebrandYearsAgo = 4
         New             = @{ Primary = @(0, 84, 97); Accent = @(232, 119, 34); Light = @(242, 242, 242); Dark = @(51, 51, 51); Font = 'Arial'; TitleFont = 'Segoe UI'; Mark = 'Signet' }
         Old             = @{ Primary = @(128, 30, 40); Accent = @(166, 140, 110); Light = @(246, 241, 234); Dark = @(40, 40, 40); Font = 'Times New Roman'; TitleFont = 'Georgia'; Mark = 'Wordmark' }
     }
 
-    # Firmenereignisse; Christmas und Summer wiederholen sich jedes Jahr.
+    # Company events; Christmas and Summer repeat every year.
     Timeline      = @(
         @{ Event = 'Founding'; YearsAgo = 12; Month = 3 }
         @{ Event = 'Homeoffice'; YearsAgo = 6; Month = 3 }
@@ -99,8 +99,8 @@
         @{ Event = 'Summer'; Month = 6 }
     )
 
-    # Ergaenzt LabUsers.psd1 (gleiche SamAccountName) und nennt ehemalige Mitarbeitende.
-    # Entry/Leave = Jahre vor dem Stichtag, Leave 0 = noch da. Salary = Monatsbrutto in Euro.
+    # Adds to LabUsers.psd1 (same SamAccountName) and names former staff.
+    # Entry/Leave = years before the reference date, Leave 0 = still there. Salary = gross monthly pay in euros.
     Employees     = @(
         @{ Sam = 'MMustermann'; Role = 'Geschäftsführer'; Department = 'Management'; Site = 'Berlin'; Entry = 12; Leave = 0; Salary = 7800; Born = 1971; Grade = 1 }
         @{ Sam = 'EMustermann'; Role = 'Geschäftsführerin Marketing'; Department = 'Management'; Site = 'Berlin'; Entry = 12; Leave = 0; Salary = 7600; Born = 1974; Grade = 1 }
@@ -114,7 +114,7 @@
         @{ Sam = 'SHarz'; Role = 'Grafiker'; Department = 'Marketing'; Site = 'Hamburg'; Entry = 5; Leave = 0; Salary = 3700; Born = 1992; Grade = 2 }
         @{ Sam = 'WLonska'; Role = 'Grafikerin'; Department = 'Marketing'; Site = 'Hamburg'; Entry = 3; Leave = 0; Salary = 3600; Born = 1994; Grade = 1 }
         @{ Sam = 'RJung'; Role = 'Junior-Grafiker'; Department = 'Marketing'; Site = 'Hamburg'; Entry = 1; Leave = 0; Salary = 2800; Born = 2002; Grade = 3 }
-        # Microsoft-Demo-Personas (Namen aus LabUsers.psd1). Female, wo der Vorname die Erkennung taeuscht.
+        # Microsoft demo personas (names from LabUsers.psd1). Female where the first name misleads the detection.
         @{ Sam = 'PattiF'; Role = 'Leiterin Vertrieb'; Department = 'Sales'; Site = 'Berlin'; Entry = 9; Leave = 0; Salary = 5600; Born = 1978; Grade = 1; Female = $true }
         @{ Sam = 'IsaiahL'; Role = 'Kundenberater'; Department = 'Sales'; Site = 'Berlin'; Entry = 5; Leave = 0; Salary = 4100; Born = 1989; Grade = 2 }
         @{ Sam = 'LidiaH'; Role = 'Projektmanagerin'; Department = 'Sales'; Site = 'Berlin'; Entry = 6; Leave = 0; Salary = 4300; Born = 1986; Grade = 1 }
@@ -143,8 +143,8 @@
         @{ Sam = 'PPraktikant'; GivenName = 'Paul'; Surname = 'Praktikant'; Role = 'Praktikant Marketing'; Department = 'Marketing'; Site = 'Berlin'; Entry = 1; Leave = 0.5; Salary = 600; Born = 2004; Grade = 2 }
     )
 
-    # Kunden: Since/Until = Jahre vor dem Stichtag (Until 0 = aktiv), Owner = Betreuung (SamAccountName),
-    # Colors = zwei Hausfarben (RRGGBB), Yearly = wiederkehrendes Projekt, Projects = typische Projekte.
+    # Customers: Since/Until = years before the reference date (Until 0 = active), Owner = account manager (SamAccountName),
+    # Colors = two house colors (RRGGBB), Yearly = recurring project, Projects = typical projects.
     Customers     = @(
         @{ Name = 'Bäckerei Krume & Kruste KG'; Short = 'Krume und Kruste'; Industry = 'Hospitality'; City = 'Berlin'; Contact = 'Herr Tobias Lenz'; Domain = 'krume-kruste.example.com'; Product = 'Brot aus Natursauerteig'; Since = 12; Until = 0; Owner = 'EMustermann'; Colors = '7A3E1D F2C14E'; Yearly = 'Weihnachtsmailing'; Projects = @('Neueröffnung', 'Sommeraktion') }
         @{ Name = 'Spreeufer Fahrradmanufaktur GmbH'; Short = 'Spreeufer'; Industry = 'Retail'; City = 'Berlin'; Contact = 'Frau Annika Böhm'; Domain = 'spreeufer-rad.example.com'; Product = 'Lastenräder'; Since = 11; Until = 0; Owner = 'JDoe'; Colors = '1F4E79 F2A900'; Yearly = 'Frühjahrskampagne'; Projects = @('Produktkatalog', 'Messeauftritt', 'Website-Relaunch') }
@@ -177,7 +177,7 @@
         @{ Name = 'Hausverwaltung Elbblick GmbH'; Short = 'Elbblick'; Industry = 'RealEstate'; City = 'Hamburg'; Contact = 'Herr Torben Rasch'; Domain = 'elbblick-hv.example.com'; Product = 'Mietverwaltung'; Since = 1; Until = 0; Owner = 'RJung'; Colors = '455A64 80CBC4'; Projects = @('Imagebroschüre') }
     )
 
-    # Posten: Text|Preis von|Preis bis|Einheit|Menge bis (Menge fehlt = 1). Role = TaxAdvisor: Steuerkanzlei (BWA, Entgeltabrechnungen).
+    # Items: text|price from|price to|unit|quantity up to (quantity missing = 1). Role = TaxAdvisor: tax adviser (BWA, payslips).
     Suppliers     = @(
         @{ Name = 'Nordlicht Druckerei GmbH'; City = 'Hamburg'; Domain = 'nordlicht.example.com'; Items = @('Druck Flyer DIN A5, 4/4-farbig, 135 g/m², 5.000 Stück|180|420|pauschal', 'Druck Plakate DIN A1, 4/0-farbig, 100 Stück|240|560|pauschal', 'Broschüre 16 Seiten DIN A4, Klebebindung, 1.000 Stück|1450|2900|pauschal', 'Visitenkarten 85 x 55 mm, 350 g/m², 250 Stück|29|49|Stk.|6', 'Roll-up 85 x 200 cm inkl. Kassette|89|149|Stk.|3') }
         @{ Name = 'Steuerkanzlei Hanse'; Role = 'TaxAdvisor'; City = 'Hamburg'; Domain = 'kanzlei-hanse.example.org'; Items = @('Finanzbuchhaltung laut Vereinbarung|380|620|Monat', 'Lohnabrechnung je Mitarbeiter|19|28|Stk.|14', 'Umsatzsteuer-Voranmeldung|65|120|Monat') }
@@ -211,7 +211,7 @@
     LastNames     = @('Albrecht', 'Becker', 'Demir', 'Engel', 'Franke', 'Graf', 'Haas', 'Jansen', 'Keller', 'Lorenz', 'Martens', 'Nowak', 'Otto', 'Peters', 'Ritter', 'Sommer', 'Thiel', 'Vogel', 'Winter', 'Ziegler', 'Brandt', 'Kühn', 'Möller', 'Wolff')
     Streets       = @('Hauptstraße', 'Bahnhofstraße', 'Am Markt', 'Lindenallee', 'Hafenweg', 'Gartenstraße', 'Schulstraße', 'Kirchplatz', 'Mühlenweg', 'Industriestraße', 'Birkenweg', 'Am Kanal')
     Hotels        = @('Hotel am Markt', 'Pension Seeblick', 'Hotel Stadtmitte', 'Gasthof Zur Linde')
-    # Kassenbons im Belegordner (aufgeklebt): Laden, Posten mit Preisspanne in Euro.
+    # Till receipts in the receipt folder (stuck on): shop, items with price range in euros.
     Shops         = @(
         @{ Name = 'Bäckerei Krume & Kruste'; Items = @('Kaffee to go|2.40|3.90', 'Brötchen gemischt|0.45|0.90', 'Kuchen für das Team|14|28') }
         @{ Name = 'Papierhaus Mitte KG'; Items = @('Briefumschläge C4|4.90|8.90', 'Klebeband|1.20|3.50', 'Druckerpapier A4|5.90|9.90') }
@@ -230,8 +230,8 @@
     Software      = @('Office-Paket', 'Bildbearbeitung', 'Layoutprogramm', 'Virenschutz', 'Fernwartung', 'Schriftenpaket', 'Videoschnitt')
     Systems       = @('Webmail', 'Router Büro', 'Social-Media-Konto Agentur', 'Bildagentur Pixelmeer', 'Druckerei-Portal', 'Domain-Verwaltung', 'WLAN Gäste')
     Months        = @('Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember')
-    # Geburtsorte im Personalbogen, Wohnorte im Gewinnspiel, Projektphasen im Zeitplan, Menue im Screendesign,
-    # Kreditkartenposten, Woerter alter Kennwoerter, Dateinamen der Notizen im Basisordner.
+    # Places of birth in the personnel form, places of residence in the prize draw, project phases in the schedule, menu in the screen design,
+    # credit card items, words of old passwords, file names of the notes in the home folder.
     BirthPlaces   = @('Berlin', 'Hamburg', 'Potsdam', 'Rostock', 'Leipzig', 'Kiel', 'Bremen', 'Musterstadt')
     LocalCities   = @('Berlin', 'Hamburg', 'Potsdam')
     Phases        = @('Konzeption', 'Gestaltung', 'Abstimmung', 'Produktion')
@@ -245,8 +245,8 @@
         @{ Name = 'Anzeige Lokalzeitung'; Format = 'Ad'; File = 'Anzeige'; Shape = 'Portrait' }
         @{ Name = 'Social-Media-Post'; Format = 'SocialPost'; File = 'Social-Post'; Shape = 'Square' }
         @{ Name = 'Banner Website'; Format = 'Banner'; File = 'Banner'; Shape = 'Landscape' }
-        # Projekttypische Lieferungen: nur, wenn Match auf den Projektnamen passt. Pages = Seiten bzw. Motive der Serie.
-        # Format = Masse im Generator ($ShapeSizes), File = Anfang des Dateinamens.
+        # Project-typical deliverables: only if Match fits the project name. Pages = pages or motifs of the series.
+        # Format = dimensions in the generator ($ShapeSizes), File = start of the file name.
         @{ Name = 'Broschüre DIN A4'; Format = 'Brochure'; File = 'Broschuere'; Pages = 12; Layout = 'Brochure'; Match = 'brosch|katalog|bericht|heft|prospekt|speisekarte|exposé' }
         @{ Name = 'Messewand 3 x 2,5 m'; Format = 'TradeShowWall'; File = 'Messewand'; Match = 'messe' }
         @{ Name = 'Bauschild 3 x 2 m'; Format = 'SiteSign'; File = 'Bauschild'; Match = 'bauschild' }
@@ -294,17 +294,17 @@
         ReadMore = 'Mehr erfahren >'; WebFooter = 'Impressum | Datenschutz | Cookie-Einstellungen'; Teaser = 'Teaser-Headline'; ProofNote = 'nicht farbverbindlich'
         ReceiptTotal = 'SUMME EUR'; ReceiptVat = 'MwSt 19 %'; ReceiptNo = 'Beleg-Nr. {0}'; Copier = 'Kopierer Scan-to-Mail'; LayoutApp = 'Layoutprogramm'; PdfExport = 'PDF-Export'
         Anniversary = '10 Jahre'; NewLook = 'Unser neuer Auftritt'; CiHandbook = 'Corporate-Design-Handbuch'; CiTitle = 'Corporate Design'; Letterhead = 'Briefbogen'
-        # Platzhalter der Vorlagen (Briefbogen, Praesentation, Kalkulation)
+        # Placeholders of the templates (letterhead, presentation, calculation)
         TemplateAddress = @('Firma', 'Name', 'Straße', 'PLZ Ort'); DateMask = 'TT.MM.JJJJ'; Subject = 'Betreff'; Point = 'Punkt'
-        # Nummernkreise (AN-2024-0001 ...) und Postfaecher in Mailadressen
+        # Number ranges (AN-2024-0001 ...) and mailbox names in mail addresses
         OfferId = 'AN-'; OrderId = 'AB-'; InvoiceId = 'RE-'; CustomerId = 'K-'; SupplierRef = 'KD-'; MailContact = 'kontakt'; MailInvoice = 'rechnung'
-        # Teile von Dateinamen
+        # Parts of file names
         PayslipFile = 'Entgelt'; BwaFile = 'BWA'; ReviewFile = 'Gespraech'; PressFile = 'PM'; SalaryList = 'Gehaltsliste'; CopyFile = 'Kopie'; ReplyFile = 'Antwort'; OldFile = 'alt'; FinalNew = 'final_NEU'
         BrandBackground = 'hintergrund'; BrandHeader = 'logo_kopfzeile'; BrandLight = 'logo_quadrat_hell'; BrandDark = 'logo_quadrat_dunkel'; BrandTaskbar = 'edge_taskleiste'; BrandNegative = 'negativ'
         BrandOld = 'Archiv_alte_CI\Logo_alt_NICHT_VERWENDEN'; BrandGuide = 'Anleitung_Entra-Branding'; BrandSignIn = 'Anmeldeseite_Texte'
     }
 
-    # Unterordner unterhalb der Freigaben aus FileServer.psd1. Travel und Applications muessen zu den Altlast-Pfaden passen (Test).
+    # Subfolders below the shares from FileServer.psd1. Travel and Applications must match the legacy issue paths (test).
     FolderNames   = @{
         Incoming = 'Eingangsrechnungen'; Outgoing = 'Ausgangsrechnungen'; Reminders = 'Mahnungen'; Statements = 'Kontoauszüge'; Delivery = 'Lieferscheine'
         Travel = 'Reisekosten'; CreditCard = 'Kreditkarte'; Payroll = 'Lohn'; Mandates = 'Lastschriftmandate'; Offers = 'Angebote'; Orders = 'Aufträge'

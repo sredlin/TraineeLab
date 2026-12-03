@@ -1,9 +1,9 @@
-# Freigaben, Ordner, Gruppen und Berechtigungen des Fileservers <K>-FS01, englische Variante (Contoso Ltd, UK).
-# Gleicher Aufbau wie scripts/data/de/FileServer.psd1 (Altlasten gleichen Typs, Ordner und Gruppen sinngemaess).
-# Pfade sind relativ zu Root. OUs sind relativ zur Firmen-OU "LEARN-<trainee>" (siehe LabUsers.psd1).
-# Berechtigungen nach AGDLP: Benutzer -> globale Gruppe (GG-*) -> domaenenlokale Gruppe (DL-FS-<Stem>-M/-R) -> NTFS.
-# Sonderprinzipale: '@DomainUsers' (Domaenen-Benutzer), '@Everyone' (Jeder), '@AuthenticatedUsers'.
-# Rechte: 'M' = Aendern, 'RX' = Lesen und Ausfuehren, 'F' = Vollzugriff.
+# Shares, folders, groups and permissions of the file server <K>-FS01, English variant (Contoso Ltd, UK).
+# Same structure as scripts/data/de/FileServer.psd1 (legacy issues of the same type, folders and groups by analogy).
+# Paths are relative to Root. OUs are relative to the company OU "LEARN-<trainee>" (see LabUsers.psd1).
+# Permissions by AGDLP: user -> global group (GG-*) -> domain local group (DL-FS-<Stem>-M/-R) -> NTFS.
+# Special principals: '@DomainUsers' (Domain Users), '@Everyone' (Everyone), '@AuthenticatedUsers'.
+# Rights: 'M' = Modify, 'RX' = Read and execute, 'F' = Full control.
 @{
     DriveLetter          = 'F'
     VolumeLabel          = 'Data'
@@ -19,13 +19,13 @@
         @{ Name = 'GG-IT'; OrganizationalUnit = 'OU=Groups,OU=London,OU=Branch'; Description = 'IT (no members yet)'; Members = @() }
     )
 
-    # OU und Beschreibung der domaenenlokalen Ressourcengruppen DL-FS-* ({0} = Server, {1} = Ordnerpfad).
+    # OU and description of the domain local resource groups DL-FS-* ({0} = server, {1} = folder path).
     DomainLocalGroupOrganizationalUnit = 'OU=Groups,OU=Administration'
     DomainLocalGroupDescription        = @{ M = 'Modify on \\{0}\...\{1}'; R = 'Read on \\{0}\...\{1}' }
 
-    # Protected = Vererbung von F:\ entfernen (Administratoren und SYSTEM erhalten immer Vollzugriff).
-    # List      = nur "Ordner auflisten" auf genau diesem Ordner (keine Vererbung), fuer den Einstieg in die Freigabe.
-    # Stem      = legt DL-FS-<Stem>-M (Modify) und DL-FS-<Stem>-R (Read) an, Mitglieder aus Modify/Read.
+    # Protected = remove inheritance from F:\ (Administrators and SYSTEM always get full control).
+    # List      = only "List folder contents" on exactly this folder (no inheritance), to enter the share.
+    # Stem      = creates DL-FS-<Stem>-M (Modify) and DL-FS-<Stem>-R (Read), members from Modify/Read.
     Folders              = @(
         @{ Path = 'Departments'; Protected = $true; List = @('@DomainUsers') }
         @{ Path = 'Departments\General'; Stem = 'General'; Modify = @('GG-Management'); Read = @('@DomainUsers') }
@@ -44,7 +44,7 @@
         @{ Path = 'Home'; Protected = $true; List = @('@DomainUsers') }
     )
 
-    # Freigabeberechtigung immer: Authentifizierte Benutzer Aendern, Administratoren Vollzugriff. NTFS steuert den Zugriff.
+    # Share permission always: Authenticated Users Modify, Administrators Full control. NTFS controls the access.
     Shares               = @(
         @{ Name = 'Departments'; Path = 'Departments'; Description = 'Departmental data, Contoso' }
         @{ Name = 'Projects'; Path = 'Projects'; Description = 'Client projects' }
@@ -53,21 +53,21 @@
         @{ Name = 'Home$'; Path = 'Home'; Description = 'User home folders' }
     )
 
-    # Basisordner: Home\<SamAccountName>, Benutzer Aendern und Besitzer, AD-Attribute HomeDrive/HomeDirectory.
+    # Home folders: Home\<SamAccountName>, user Modify and owner, AD attributes HomeDrive/HomeDirectory.
     HomeFolders          = @{ Path = 'Home'; Share = 'Home$'; DriveLetter = 'H:' }
 
-    # Absichtliche Altlasten fuer Uebungen (finden, bewerten, beheben), gleiche Typen wie in der deutschen Variante.
+    # Deliberate legacy issues for exercises (find, assess, fix), same types as in the German variant.
     Legacy               = @(
-        # Einzelner Benutzer direkt im ACL statt ueber eine Gruppe.
+        # Single user directly in the ACL instead of through a group.
         @{ Type = 'UserAce'; Path = 'Departments\Accounts\Travel Expenses'; Principal = 'HCarter'; Rights = 'M' }
-        # Vererbung unterbrochen und Jeder darf Bewerbungen lesen (ABE zeigt den Ordner allen).
+        # Inheritance broken and Everyone may read applications (ABE shows the folder to everyone).
         @{ Type = 'BrokenInheritance'; Path = 'Departments\HR\Applications'; Principal = '@Everyone'; Rights = 'RX' }
-        # Ehemaliger Praktikant ("Ian Tern" = intern): Konto geloescht (AD-Papierkorb), seine SID bleibt in den ACLs stehen.
-        # SampleSource: aus diesem Ordner landen einige Dokumente in seinem Basisordner (Unterordner DocumentsFolder).
+        # Former intern ("Ian Tern" = intern): account deleted (AD Recycle Bin), his SID stays in the ACLs.
+        # SampleSource: some documents from this folder end up in his home folder (subfolder DocumentsFolder).
         @{ Type = 'OrphanedSid'; SamAccountName = 'ITern'; GivenName = 'Ian'; Surname = 'Tern'; Description = 'Marketing internship, left'; OrganizationalUnit = 'OU=Users,OU=London,OU=Branch'; Paths = @('Projects\Internship', 'Home\ITern'); SampleSource = 'Departments\Marketing\London'; DocumentsFolder = 'Documents'; Rights = 'M' }
-        # Privater Ordner ohne Administratoren (nur Benutzer und SYSTEM): "Zugriff verweigert" fuer Domain-Admins.
+        # Private folder without Administrators (only user and SYSTEM): "Access denied" for Domain Admins.
         @{ Type = 'OwnerOnly'; Path = 'Home\WHughes\Private'; Principal = 'WHughes' }
-        # Scanner-Freigabe: Jeder Vollzugriff auf Freigabe und NTFS.
+        # Scanner share: Everyone full control on share and NTFS.
         @{ Type = 'EveryoneFull'; Share = 'Scans' }
     )
 }

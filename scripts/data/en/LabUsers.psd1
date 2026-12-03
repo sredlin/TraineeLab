@@ -1,13 +1,13 @@
-﻿# OU-Struktur, Lab-Benutzer und Beispielempfaenger des Exchange-Labs, englische Variante (Contoso Ltd, UK).
-# Gleicher Aufbau wie scripts/data/de/LabUsers.psd1; die 16 Microsoft-Demo-Personas sind in beiden Sprachen gleich.
-# Pfade sind relativ zur Firmen-OU "LEARN-<trainee>" unterhalb der Domain.
-# Reihenfolge der OUs: uebergeordnete OU immer vor untergeordneter OU.
-# Benutzerverweise (Manager, Mitglieder, Berechtigungen) nutzen den SamAccountName.
-# Aliase: nur Kleinbuchstaben, Ziffern und Bindestriche, hoechstens 20 Zeichen (zugleich SamAccountName).
-# Rufnummern: nur Ofcom-Nummern fuer TV- und Radio-Produktionen (Drama-Nummern), London 020 7946 0000..0999,
-# Manchester 0161 496 0000..0999, Mobil 07700 900000..900999. Fax je Standort 0099.
+﻿# OU structure, lab users and sample recipients of the Exchange lab, English variant (Contoso Ltd, UK).
+# Same structure as scripts/data/de/LabUsers.psd1; the 16 Microsoft demo personas are the same in both languages.
+# Paths are relative to the company OU "LEARN-<trainee>" below the domain.
+# Order of the OUs: parent OU always before child OU.
+# User references (Manager, Members, permissions) use the SamAccountName.
+# Aliases: only lower-case letters, digits and hyphens, at most 20 characters (also the SamAccountName).
+# Phone numbers: only Ofcom numbers for TV and radio productions (drama numbers), London 020 7946 0000..0999,
+# Manchester 0161 496 0000..0999, mobile 07700 900000..900999. Fax per site 0099.
 @{
-    # AD-Attribute company und c/co/countryCode aller Lab-Benutzer.
+    # AD attributes company and c/co/countryCode of all lab users.
     Company             = 'Contoso Ltd'
     Country             = @{ Code = 'GB'; Name = 'United Kingdom'; Number = 826 }
 
@@ -29,7 +29,7 @@
         'OU=Groups,OU=Administration'
     )
 
-    # Standortdaten der Lab-Benutzer (Feld Site): OU, Anschrift und Fax je Standort, einmal statt je Benutzer.
+    # Site data of the lab users (field Site): OU, address and fax per site, once instead of per user.
     Sites               = @{
         HQ     = @{ OrganizationalUnit = 'OU=Users,OU=London,OU=Branch'; StreetAddress = '1 Market Way'; City = 'London'; PostalCode = 'EC2A 1AA'; Fax = '+44 20 7946 0099' }
         Branch = @{ OrganizationalUnit = 'OU=Users,OU=Manchester,OU=Branch'; StreetAddress = '1 Mill Lane'; City = 'Manchester'; PostalCode = 'M1 1AA'; Fax = '+44 161 496 0099' }
@@ -48,7 +48,7 @@
         @{ SamAccountName = 'TWright'; GivenName = 'Tom'; Surname = 'Wright'; Site = 'Branch'; Office = '15'; Title = 'Designer'; Department = 'Marketing'; OfficePhone = '+44 161 496 0511'; MobilePhone = '+44 7700 900009' }
         @{ SamAccountName = 'ZNowak'; GivenName = 'Zofia'; Surname = 'Nowak'; Site = 'Branch'; Office = '15'; Title = 'Designer'; Department = 'Marketing'; OfficePhone = '+44 161 496 0512'; MobilePhone = '+44 7700 900010' }
         @{ SamAccountName = 'DPrice'; GivenName = 'Daniel'; Surname = 'Price'; Site = 'Branch'; Office = '15'; Title = 'Junior Designer'; Department = 'Marketing'; OfficePhone = '+44 161 496 0513'; MobilePhone = '+44 7700 900011' }
-        # Microsoft-Demo-Personas (gleiche Namen und Konten wie in M365-Demo-Tenants, z. B. fuer das Mapping bei einer Migration).
+        # Microsoft demo personas (same names and accounts as in M365 demo tenants, e.g. for the mapping in a migration).
         @{ SamAccountName = 'PattiF'; GivenName = 'Patti'; Surname = 'Fernandez'; Site = 'HQ'; Office = '20'; Title = 'Head of Sales'; Department = 'Sales'; OfficePhone = '+44 20 7946 0400'; MobilePhone = '+44 7700 900012' }
         @{ SamAccountName = 'IsaiahL'; GivenName = 'Isaiah'; Surname = 'Langer'; Site = 'HQ'; Office = '20'; Title = 'Account Manager'; Department = 'Sales'; OfficePhone = '+44 20 7946 0410'; MobilePhone = '+44 7700 900013' }
         @{ SamAccountName = 'LidiaH'; GivenName = 'Lidia'; Surname = 'Holloway'; Site = 'HQ'; Office = '20'; Title = 'Project Manager'; Department = 'Sales'; OfficePhone = '+44 20 7946 0411'; MobilePhone = '+44 7700 900014' }
@@ -67,10 +67,10 @@
         @{ SamAccountName = 'JohannaL'; GivenName = 'Johanna'; Surname = 'Lorenz'; Site = 'Branch'; Office = '15'; Title = 'Copywriter'; Department = 'Marketing'; OfficePhone = '+44 161 496 0516'; MobilePhone = '+44 7700 900027' }
     )
 
-    # Ziel-OU fuer den optionalen Windows-11-Client (tritt zunaechst in den Standardcontainer bei).
+    # Target OU for the optional Windows 11 client (joins the default container first).
     ClientOrganizationalUnit = 'OU=Computers,OU=London,OU=Branch'
 
-    # Vorgesetzte (Benutzer = Manager), sichtbar im Adressbuch und im Organigramm von OWA.
+    # Managers (user = manager), visible in the address book and in the organization chart of OWA.
     Managers            = @{
         JBloggs    = 'FBloggs'
         OBennett   = 'JBloggs'
@@ -119,7 +119,7 @@
         @{ Name = 'Meeting Room Manchester'; Alias = 'room-manchester'; OrganizationalUnit = 'OU=Resources,OU=Administration'; Capacity = 8 }
     )
 
-    # Externe Kontakte, nur reservierte Beispiel-Domains (RFC 2606).
+    # External contacts, only reserved example domains (RFC 2606).
     Contacts            = @(
         @{ Name = 'Northern Lights Print'; Alias = 'northern-lights'; OrganizationalUnit = 'OU=Contacts,OU=Administration'; ExternalEmailAddress = 'orders@northernlights.example.com'; City = 'Manchester'; Phone = '+44 161 496 0320'; Fax = '+44 161 496 0329' }
         @{ Name = 'Harbour Accountants'; Alias = 'harbour-accountants'; OrganizationalUnit = 'OU=Contacts,OU=Administration'; ExternalEmailAddress = 'contact@harbour-accountants.example.org'; City = 'Manchester'; Phone = '+44 161 496 0310'; Fax = '+44 161 496 0319' }

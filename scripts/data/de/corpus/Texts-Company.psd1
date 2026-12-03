@@ -1,4 +1,4 @@
-﻿# Richtlinien, Handbücher, Verträge, IT-Dokumentation (siehe README.md)
+﻿# Policies, manuals, contracts, IT documentation (see README.md)
 @{
     Policy = @(
         @{ Title = 'IT-Richtlinie'; Folder = 'IT'; Classification = 'Internal'; Sections = @(

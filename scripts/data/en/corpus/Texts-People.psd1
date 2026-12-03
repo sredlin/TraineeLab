@@ -1,5 +1,5 @@
-﻿# Personal: Vertrag, Zeugnisse, Bewerbungen, Gespräche, Onboarding, UK-Variante (siehe README.md)
-# Cover*: Eintrag 1 bis 4 = Quereinsteigerin, Berufsanfänger, erfahrener Grafiker, Werkstudentin.
+﻿# Personnel: contract, references, applications, reviews, onboarding, UK variant (see README.md)
+# Cover*: entry 1 to 4 = career changer, career starter, experienced graphic designer, working student.
 @{
     ContractParagraph = @(
         @{ Title = '1. Start and probation'; Text = 'This statement sets out the main terms of employment between {Firma} (the Company) and {Mitarbeiter} (you). Employment begins on {Eintritt} and is permanent.
