@@ -10,8 +10,8 @@ The history starts with the rebuild on 2026-11-22. The earlier Exchange 2016 lab
 
 ### Changed
 
-- **Breaking:** the template checks three inputs before it creates anything: `trainee` must be three letters a-z, `allowedRdpSourcePrefix` must not be `*`, `Any`, `Internet` or a prefix ending in `/0`, and `autoShutdownTime` must be a time in `HHmm` format. A wrong value stops the deployment during validation with a message that names the parameter ([#16](https://github.com/sredlin/TraineeLab/pull/16)).
-- The descriptions that Azure shows on the network security rules and role assignments are in English ([#16](https://github.com/sredlin/TraineeLab/pull/16)).
+- **Breaking:** the template checks three inputs before it creates anything: `trainee` must be three letters a-z, `allowedRdpSourcePrefix` must not be `*`, `Any`, `Internet` or a prefix ending in `/0`, and `autoShutdownTime` must be a time in `HHmm` format. A wrong value stops the deployment during validation with a message that names the parameter ([#17](https://github.com/sredlin/TraineeLab/pull/17)).
+- The descriptions that Azure shows on the network security rules and role assignments are in English ([#17](https://github.com/sredlin/TraineeLab/pull/17)).
 
 ## 2026-12-02
 
