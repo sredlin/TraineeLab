@@ -1,21 +1,21 @@
 <#
 .SYNOPSIS
-    Taegliche Wartung des Exchange-Servers im Lab: Log-Bereinigung und Zertifikatserneuerung.
+    Daily maintenance of the Exchange server in the lab: log cleanup and certificate renewal.
 
 .DESCRIPTION
-    Wird nach der Exchange-Installation als Scheduled Task (SYSTEM) registriert. Laeuft taeglich um 12:00;
-    ist die VM dann aus (Auto-Shutdown), holt StartWhenAvailable den Lauf nach dem naechsten Start nach.
+    Registered as a scheduled task (SYSTEM) after the Exchange installation. Runs daily at 12:00;
+    if the VM is off then (auto-shutdown), StartWhenAvailable catches up after the next start.
 
-      - Log-Bereinigung: loescht *.log, *.blg und *.etl aelter als RetentionDays in den IIS-Logs,
-        im Exchange-Ordner Logging und in den Diagnose-Traces der Suche. Message-Tracking-Logs liegen
-        unter TransportRoles und bleiben unberuehrt (eigene Aufbewahrung, Uebungsthema).
-      - Zertifikat: erneuert das Let's-Encrypt-Zertifikat per Posh-ACME, sobald es faellig ist, kopiert
-        die Dateien nach C:\Certificates und bindet es an IIS und SMTP. Die Exchange-Cmdlets kommen aus
-        dem lokalen Snap-in, weil SYSTEM keine Remote-PowerShell-Sitzung mit RBAC-Rechten bekommt.
+      - Log cleanup: deletes *.log, *.blg and *.etl older than RetentionDays in the IIS logs,
+        in the Exchange folder Logging and in the diagnostic traces of search. Message tracking logs are
+        under TransportRoles and stay untouched (own retention, an exercise topic).
+      - Certificate: renews the Let's Encrypt certificate with Posh-ACME as soon as it is due, copies
+        the files to C:\Certificates and binds it to IIS and SMTP. The Exchange cmdlets come from
+        the local snap-in, because SYSTEM gets no remote PowerShell session with RBAC rights.
 
-    Das Skript enthaelt bewusst nur ASCII-Zeichen (Windows PowerShell 5.1).
+    The script deliberately contains only ASCII characters (Windows PowerShell 5.1).
 #>
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'Fest vorgegebenes PFX-Passwort von Posh-ACME, die Datei liegt nur fuer Administratoren lesbar in C:\Certificates.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'Fixed PFX password of Posh-ACME; the file is readable only by administrators in C:\Certificates.')]
 [CmdletBinding()]
 param(
     [int] $RetentionDays = 14
@@ -54,15 +54,15 @@ function Clear-OldLogFile {
         $files = @(Get-ChildItem -Path $path -Recurse -File -Include '*.log', '*.blg', '*.etl' -ErrorAction SilentlyContinue |
                 Where-Object { $_.LastWriteTime -lt $cutoff })
         $bytes = ($files | Measure-Object -Property Length -Sum).Sum
-        # Dateien, die gerade geschrieben werden, bleiben einfach stehen.
+        # Files that are being written simply stay.
         $files | Remove-Item -Force -ErrorAction SilentlyContinue
-        Write-LabLog ('{0}: {1} Dateien aelter als {2} Tage geloescht ({3:N0} MB).' -f $path, $files.Count, $RetentionDays, ($bytes / 1MB))
+        Write-LabLog ('{0}: {1} files older than {2} days deleted ({3:N0} MB).' -f $path, $files.Count, $RetentionDays, ($bytes / 1MB))
     }
 }
 
 function Invoke-CertificateRenewal {
     if (-not (Test-Path -Path $PoshAcmeHome) -or -not (Get-Module -ListAvailable -Name Posh-ACME)) {
-        Write-LabLog "Kein Posh-ACME eingerichtet, Let's Encrypt wird nicht genutzt."
+        Write-LabLog "Posh-ACME not set up, Let's Encrypt is not used."
         return
     }
 
@@ -70,14 +70,14 @@ function Invoke-CertificateRenewal {
     Import-Module -Name Posh-ACME
     $order = Get-PAOrder
     if (-not $order) {
-        Write-LabLog 'Kein ACME-Auftrag vorhanden, nichts zu erneuern.'
+        Write-LabLog 'No ACME order, nothing to renew.'
         return
     }
 
-    # Ohne Faelligkeit liefert Submit-Renewal nichts zurueck und warnt nur.
+    # When nothing is due, Submit-Renewal returns nothing and only warns.
     $certificate = Submit-Renewal -WarningAction SilentlyContinue
     if (-not $certificate) {
-        Write-LabLog "Zertifikat $($order.MainDomain) noch nicht faellig (Erneuerung ab $($order.RenewAfter))."
+        Write-LabLog "Certificate $($order.MainDomain) not due yet (renewal from $($order.RenewAfter))."
         return
     }
 
@@ -86,7 +86,7 @@ function Invoke-CertificateRenewal {
             Copy-Item -Path $file -Destination $CertDir -Force
         }
     }
-    Write-LabLog "Zertifikat $($order.MainDomain) erneuert (gueltig bis $($certificate.NotAfter)), Dateien nach $CertDir kopiert."
+    Write-LabLog "Certificate $($order.MainDomain) renewed (valid until $($certificate.NotAfter)), files copied to $CertDir."
 
     Add-PSSnapin -Name Microsoft.Exchange.Management.PowerShell.SnapIn
     $pfxFile = Join-Path $CertDir 'fullchain.pfx'
@@ -95,7 +95,7 @@ function Invoke-CertificateRenewal {
         Import-ExchangeCertificate -FileData ([IO.File]::ReadAllBytes($pfxFile)) -Password (ConvertTo-SecureString -String $PfxPassword -AsPlainText -Force) -PrivateKeyExportable $true | Out-Null
     }
     Enable-ExchangeCertificate -Thumbprint $x509.Thumbprint -Services 'IIS,SMTP' -Force -Confirm:$false
-    Write-LabLog "Neues Zertifikat $($x509.Thumbprint) fuer IIS und SMTP aktiviert."
+    Write-LabLog "New certificate $($x509.Thumbprint) enabled for IIS and SMTP."
 }
 
 $failed = $false
@@ -112,5 +112,5 @@ foreach ($step in 'Clear-OldLogFile', 'Invoke-CertificateRenewal') {
 if ($failed) {
     exit 1
 }
-Write-LabLog 'Wartung ohne Fehler beendet.'
+Write-LabLog 'Maintenance finished without errors.'
 exit 0

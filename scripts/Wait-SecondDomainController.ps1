@@ -1,21 +1,21 @@
 <#
 .SYNOPSIS
-    Wartet auf dem ersten DC, bis der zweite DC vollstaendig bereit ist (Schranke im Deployment).
+    Waits on the first DC until the second DC is completely ready (barrier in the deployment).
 
 .DESCRIPTION
-    Laeuft als Azure Managed Run Command (LocalSystem) auf DC01, nachdem DC02 heraufgestuft wurde. Erst danach wird
-    DC02 als DNS-Server ins VNet eingetragen und die Exchange-Installation beginnt. Geprueft wird:
-      - DC02 ist Domain Controller und hat seine Einrichtung abgeschlossen (dc-ready.txt, SYSVOL bereit)
-      - Freigaben NETLOGON und SYSVOL auf DC02
-      - DC02 kennt das Admin-Konto (Erstreplikation)
-      - DNS auf DC02 loest den DC-SRV-Record und den Split-DNS-Record mail.<oeffentliche Domain> auf
-      - Replikation in beide Richtungen ohne Fehler
+    Runs as Azure Managed Run Command (LocalSystem) on DC01 after DC02 has been promoted. Only then is
+    DC02 added to the VNet as DNS server and the Exchange installation begins. It checks:
+      - DC02 is a domain controller and has finished its setup (dc-ready.txt, SYSVOL ready)
+      - shares NETLOGON and SYSVOL on DC02
+      - DC02 knows the admin account (initial replication)
+      - DNS on DC02 resolves the DC SRV record and the split DNS record mail.<public domain>
+      - replication in both directions without errors
 
-    Nach TimeoutMinutes endet der Run Command mit Fehler und gibt die letzten Logzeilen von DC02 aus.
-    Das Skript enthaelt bewusst nur ASCII-Zeichen (Windows PowerShell 5.1).
+    After TimeoutMinutes the Run Command ends with an error and writes the last log lines of DC02.
+    The script deliberately contains only ASCII characters (Windows PowerShell 5.1).
 #>
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'AdminPasswordB64', Justification = 'Run Command uebergibt Parameter nur als String; Wert ist Base64 und kommt aus protectedParameters.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'Passwort kommt als protectedParameter und wird nur lokal verwendet.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'AdminPasswordB64', Justification = 'Run Command passes parameters only as strings; the value is Base64 and comes from protectedParameters.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'The password comes as a protectedParameter and is used only locally.')]
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
@@ -62,17 +62,17 @@ function Write-LabLog {
 }
 
 function Get-ReplicationProblem {
-    # Liefert $null, wenn der Ziel-DC vom Partner eingehend fehlerfrei repliziert hat, sonst den Grund.
+    # Returns $null if the target DC has replicated inbound from the partner without errors, otherwise the reason.
     param([Parameter(Mandatory)][string] $Target, [Parameter(Mandatory)][string] $PartnerName, [Parameter(Mandatory)][pscredential] $Credential)
     $partners = @(Get-ADReplicationPartnerMetadata -Target $Target -Scope Server -Credential $Credential |
         Where-Object { $_.Partner -like "*,CN=$PartnerName,*" })
-    if (-not $partners) { return "$Target hat noch keine eingehende Verbindung von $PartnerName" }
+    if (-not $partners) { return "$Target has no inbound connection from $PartnerName yet" }
     foreach ($partner in $partners) {
         if ($partner.LastReplicationResult -ne 0) {
-            return "$Target repliziert von $PartnerName mit Fehler $($partner.LastReplicationResult) ($($partner.Partition))"
+            return "$Target replicates from $PartnerName with error $($partner.LastReplicationResult) ($($partner.Partition))"
         }
         if (-not $partner.LastReplicationSuccess) {
-            return "$Target hat von $PartnerName noch nicht erfolgreich repliziert ($($partner.Partition))"
+            return "$Target has not yet replicated successfully from $PartnerName ($($partner.Partition))"
         }
     }
     $null
@@ -90,22 +90,22 @@ function Get-SecondDcProblem {
             Shares      = @(Get-SmbShare -Name NETLOGON, SYSVOL -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
         }
     }
-    if ($state.DomainRole -lt 4) { return "$SecondDc ist noch kein Domain Controller (DomainRole $($state.DomainRole))" }
-    if (-not $state.Ready) { return "$SecondDc hat seine Einrichtung noch nicht abgeschlossen (dc-ready.txt fehlt)" }
-    if ($state.SysvolReady -ne 1) { return "SYSVOL auf $SecondDc ist noch nicht bereit" }
-    if (@($state.Shares).Count -lt 2) { return "Freigaben NETLOGON/SYSVOL auf $SecondDc fehlen (vorhanden: $(@($state.Shares) -join ', '))" }
+    if ($state.DomainRole -lt 4) { return "$SecondDc is not a domain controller yet (DomainRole $($state.DomainRole))" }
+    if (-not $state.Ready) { return "$SecondDc has not finished its setup yet (dc-ready.txt missing)" }
+    if ($state.SysvolReady -ne 1) { return "SYSVOL on $SecondDc is not ready yet" }
+    if (@($state.Shares).Count -lt 2) { return "Shares NETLOGON/SYSVOL on $SecondDc missing (present: $(@($state.Shares) -join ', '))" }
 
     Get-ADUser -Identity $AdminUser -Server $SecondDc -Credential $Credential | Out-Null
 
     $srv = Resolve-DnsName -Name "_ldap._tcp.dc._msdcs.$DomainName" -Type SRV -Server $SecondDcIp -DnsOnly -ErrorAction SilentlyContinue
-    if (-not ($srv | Where-Object Type -EQ 'SRV')) { return "DNS auf $SecondDcIp loest den SRV-Record von $DomainName noch nicht auf" }
+    if (-not ($srv | Where-Object Type -EQ 'SRV')) { return "DNS on $SecondDcIp does not resolve the SRV record of $DomainName yet" }
     $mail = Resolve-DnsName -Name "mail.$PublicDomainName" -Type A -Server $SecondDcIp -DnsOnly -ErrorAction SilentlyContinue
-    if (($mail | Where-Object Type -EQ 'A').IPAddress -notcontains $ExchangeIp) { return "DNS auf $SecondDcIp kennt mail.$PublicDomainName noch nicht" }
+    if (($mail | Where-Object Type -EQ 'A').IPAddress -notcontains $ExchangeIp) { return "DNS on $SecondDcIp does not know mail.$PublicDomainName yet" }
 
     foreach ($pair in @(@($FirstDc, $SecondDcComputerName), @($SecondDc, $env:COMPUTERNAME))) {
         $problem = Get-ReplicationProblem -Target $pair[0] -PartnerName $pair[1] -Credential $Credential
         if ($problem) {
-            # Die KCC legt neue Verbindungen sonst erst nach bis zu 15 Minuten an.
+            # Otherwise the KCC creates new connections only after up to 15 minutes.
             & repadmin.exe /kcc $pair[0] | Out-Null
             return $problem
         }
@@ -123,7 +123,7 @@ function Write-SecondDcLogTail {
         foreach ($line in $tail) { Write-LabLog "  $line" }
     }
     catch {
-        Write-LabLog "Logs von $SecondDc nicht lesbar: $($_.Exception.Message)"
+        Write-LabLog "Logs of $SecondDc not readable: $($_.Exception.Message)"
     }
 }
 
@@ -142,15 +142,15 @@ try {
         }
         if (-not $reason) { break }
         if ((Get-Date) -gt $deadline) {
-            Write-LabLog "ERROR: $SecondDc nach $TimeoutMinutes Minuten nicht bereit: $reason"
+            Write-LabLog "ERROR: $SecondDc not ready after $TimeoutMinutes minutes: $reason"
             Write-SecondDcLogTail -Credential $credential
             exit 1
         }
-        Write-LabLog "Warte: $reason"
+        Write-LabLog "Waiting: $reason"
         Start-Sleep -Seconds 30
     }
 
-    Write-LabLog "$SecondDc ist bereit: DC, SYSVOL, DNS und Replikation in beide Richtungen ok."
+    Write-LabLog "$SecondDc is ready: DC, SYSVOL, DNS and replication in both directions ok."
     exit 0
 }
 catch {

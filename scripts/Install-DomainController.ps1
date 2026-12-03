@@ -1,40 +1,40 @@
 <#
 .SYNOPSIS
-    Richtet den Domain Controller des Exchange-Labs ein.
+    Sets up the domain controller of the Exchange lab.
 
 .DESCRIPTION
-    Laeuft als Azure Managed Run Command (LocalSystem) auf der DC-VM.
+    Runs as Azure Managed Run Command (LocalSystem) on the DC VM.
 
-    Phase 'Install' (Standard):
-      - Datendisk F: (NTFS) fuer NTDS und SYSVOL (Host-Cache None, siehe Bicep)
-      - deutsche Regionaleinstellungen
+    Phase 'Install' (default):
+      - data disk F: (NTFS) for NTDS and SYSVOL (host cache None, see Bicep)
+      - regional settings of the lab language (locale, German keyboard)
       - AD DS + DNS
-      - Modus 'Forest': neuer Forest mit Functional Level 2016 (WinThreshold),
-        weil Exchange Server SE nur FFL 2012 R2/2016 unterstuetzt
-      - Modus 'Replica': weiterer DC in der bestehenden Domain (Domain-Admin im UPN-Format)
-      - registriert einen einmaligen Startup-Task fuer Phase 'PostReboot'
-      - verzoegerter Neustart (120 s), damit der Run Command seinen Status melden kann
-      - hat die Windows-Wartung einen Neustart vorgemerkt (dcpromo verweigert dann) oder scheitert die
-        Heraufstufung: Kennwoerter DPAPI-geschuetzt ablegen, Startup-Task fuer Phase 'Promote' registrieren,
-        neu starten (hoechstens 3 Neustarts, danach FEHLER im Log)
+      - mode 'Forest': new forest with functional level 2016 (WinThreshold),
+        because Exchange Server SE supports only FFL 2012 R2/2016
+      - mode 'Replica': additional DC in the existing domain (domain admin in UPN format)
+      - registers a one-time startup task for phase 'PostReboot'
+      - delayed restart (120 s) so that the Run Command can report its status
+      - if Windows servicing has scheduled a restart (dcpromo then refuses) or the promotion
+        fails: store the passwords protected with DPAPI, register a startup task for phase 'Promote',
+        restart (at most 3 restarts, then ERROR in the log)
 
-    Phase 'Promote' (einmaliger Startup-Task, SYSTEM, nur nach Neustart wie oben):
-      - liest und loescht die Kennwoerter, stuft herauf wie oben, danach weiter mit 'PostReboot'
+    Phase 'Promote' (one-time startup task, SYSTEM, only after a restart as above):
+      - reads and deletes the passwords, promotes as above, then continues with 'PostReboot'
 
-    Phase 'PostReboot' (einmaliger Startup-Task, SYSTEM, keine Secrets):
-      - DNS-Forwarder 168.63.129.16, DNS-Registrierung des DC
-      - nur Modus 'Forest': Reverse-Zone des Subnets und Split DNS (interne Zone <PublicDomainName>
-        mit mail/autodiscover/MX auf die interne Exchange-IP); weitere DCs erhalten beides per Replikation
-      - Repl Perform Initial Synchronizations = 0 (kein DNS-Haenger nach gleichzeitigem Neustart beider DCs)
-      - wiederholt die DNS-Schritte bis zu 30 Minuten; schreibt Marker und entfernt den Task
-        (bei FEHLER bleibt der Task und laeuft beim naechsten Start erneut)
+    Phase 'PostReboot' (one-time startup task, SYSTEM, no secrets):
+      - DNS forwarder 168.63.129.16, DNS registration of the DC
+      - mode 'Forest' only: reverse zone of the subnet and split DNS (internal zone <PublicDomainName>
+        with mail/autodiscover/MX pointing to the internal Exchange IP); further DCs get both by replication
+      - Repl Perform Initial Synchronizations = 0 (no DNS hang after both DCs restart at the same time)
+      - repeats the DNS steps for up to 30 minutes; writes a marker and removes the task
+        (on ERROR the task stays and runs again at the next start)
 
-    Das Skript ist idempotent und enthaelt bewusst nur ASCII-Zeichen (Windows PowerShell 5.1).
+    The script is idempotent and deliberately contains only ASCII characters (Windows PowerShell 5.1).
 #>
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'SafeModePasswordB64', Justification = 'Run Command uebergibt Parameter nur als String; Wert ist Base64 und kommt aus protectedParameters.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'AdminPasswordB64', Justification = 'Run Command uebergibt Parameter nur als String; Wert ist Base64 und kommt aus protectedParameters.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'Passwoerter kommen als protectedParameters und werden nur fuer die Heraufstufung benoetigt.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingUsernameAndPasswordParams', '', Justification = 'Run Command kann keine PSCredential uebergeben.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'SafeModePasswordB64', Justification = 'Run Command passes parameters only as strings; the value is Base64 and comes from protectedParameters.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'AdminPasswordB64', Justification = 'Run Command passes parameters only as strings; the value is Base64 and comes from protectedParameters.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'The passwords come as protectedParameters and are needed only for the promotion.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingUsernameAndPasswordParams', '', Justification = 'Run Command cannot pass a PSCredential.')]
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
@@ -51,16 +51,16 @@ param(
 
     [string] $SafeModePasswordB64,
 
-    # Forest = erster DC (legt den Forest an), Replica = weiterer DC in der bestehenden Domain.
+    # Forest = first DC (creates the forest), Replica = additional DC in the existing domain.
     [ValidateSet('Forest', 'Replica')]
     [string] $Mode = 'Forest',
 
-    # Nur Modus Replica:
+    # Mode Replica only:
     [string] $AdminUser,
     [string] $AdminPasswordB64,
     [string] $FirstDcIp,
 
-    # Sprache der Lab-Daten: Gebietsschema der VM (de = de-DE, en = en-GB mit deutscher Tastatur) und AD-Standorte.
+    # Language of the lab data: locale of the VM (de = de-DE, en = en-GB with German keyboard) and AD sites.
     [ValidateSet('de', 'en')]
     [string] $LabLanguage = 'de',
 
@@ -106,48 +106,48 @@ function Initialize-DataDisk {
     )
 
     if (Get-Volume -DriveLetter $DriveLetter -ErrorAction SilentlyContinue) {
-        Write-LabLog "Laufwerk ${DriveLetter}: existiert bereits, Datendisk wird nicht neu formatiert."
+        Write-LabLog "Drive ${DriveLetter}: already exists, the data disk is not formatted again."
         return
     }
 
-    # Ein evtl. vorhandenes DVD-Laufwerk darf den Buchstaben nicht blockieren.
+    # A DVD drive, if present, must not block the letter.
     $cdrom = Get-CimInstance -ClassName Win32_Volume -Filter "DriveType = 5 AND DriveLetter = '${DriveLetter}:'"
     if ($cdrom) {
-        Write-LabLog "DVD-Laufwerk belegt ${DriveLetter}: und wird nach Z: verschoben."
+        Write-LabLog "DVD drive uses ${DriveLetter}: and is moved to Z:."
         Set-CimInstance -InputObject $cdrom -Property @{ DriveLetter = 'Z:' }
     }
 
     $disk = Get-Disk | Where-Object PartitionStyle -EQ 'RAW' | Sort-Object Number | Select-Object -First 1
     if (-not $disk) {
-        throw 'Keine uninitialisierte Datendisk gefunden.'
+        throw 'No uninitialized data disk found.'
     }
 
-    Write-LabLog "Initialisiere Disk $($disk.Number) als ${DriveLetter}: ($FileSystem, Label $Label)."
+    Write-LabLog "Initializing disk $($disk.Number) as ${DriveLetter}: ($FileSystem, label $Label)."
     Initialize-Disk -Number $disk.Number -PartitionStyle GPT
     New-Partition -DiskNumber $disk.Number -UseMaximumSize -DriveLetter $DriveLetter | Out-Null
     Format-Volume -DriveLetter $DriveLetter -FileSystem $FileSystem -NewFileSystemLabel $Label -Confirm:$false | Out-Null
 }
 
 function Invoke-NativeCommand {
-    # Externes Programm mit Ausgabe und Exit-Code. Windows PowerShell 5.1 wirft bei "2>&1" unter ErrorActionPreference
-    # Stop schon die erste stderr-Zeile als Fehler, bevor der Exit-Code pruefbar ist (Testdeployment 2026-11-26).
+    # External program with output and exit code. Windows PowerShell 5.1 with "2>&1" under ErrorActionPreference
+    # Stop throws the first stderr line as an error before the exit code can be checked (test deployment 2026-11-26).
     param(
         [Parameter(Mandatory)][string] $FilePath,
         [string[]] $ArgumentList = @(),
         [int[]] $SuccessExitCodes = @(0),
         [switch] $NoThrow
     )
-    $null = Get-Command -Name $FilePath -CommandType Application -ErrorAction Stop  # sonst bliebe ein alter Exit-Code stehen
+    $null = Get-Command -Name $FilePath -CommandType Application -ErrorAction Stop  # otherwise an old exit code would remain
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try { $raw = @(& $FilePath @ArgumentList 2>&1) }
     finally { $ErrorActionPreference = $previousPreference }
     $exitCode = $LASTEXITCODE
     $output = @($raw | ForEach-Object { "$_" })
-    # stdout allein (z. B. Zusammenfassungen): Die Reihenfolge gegenueber stderr ist bei 2>&1 nicht garantiert.
+    # stdout only (e.g. summaries): the order relative to stderr is not guaranteed with 2>&1.
     $stdOut = @($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
     if ($SuccessExitCodes -notcontains $exitCode -and -not $NoThrow) {
-        throw ('{0} endete mit Exit-Code {1}: {2}' -f (Split-Path -Path $FilePath -Leaf), $exitCode, (($output | Select-Object -Last 5) -join ' '))
+        throw ('{0} exited with exit code {1}: {2}' -f (Split-Path -Path $FilePath -Leaf), $exitCode, (($output | Select-Object -Last 5) -join ' '))
     }
     [pscustomobject]@{ ExitCode = $exitCode; Output = $output; StdOut = $stdOut }
 }
@@ -164,7 +164,7 @@ function Invoke-WithRetry {
             return & $ScriptBlock
         }
         catch {
-            Write-LabLog "$Activity - Versuch $i/$Attempts fehlgeschlagen: $($_.Exception.Message)"
+            Write-LabLog "$Activity - attempt $i/$Attempts failed: $($_.Exception.Message)"
             if ($i -eq $Attempts) { throw }
             Start-Sleep -Seconds $DelaySeconds
         }
@@ -176,13 +176,13 @@ function Test-CbsRebootPending {
 }
 
 function Initialize-RegionalSetting {
-    # Gebietsschema der Lab-Sprache. Zeitzone immer W. Europe (Wartungszeiten). Englisch mit deutschem
-    # Tastaturlayout, weil die Azubis an deutschen Tastaturen sitzen.
+    # Locale of the lab language. Time zone always W. Europe (maintenance times). English with a German
+    # keyboard layout, because the trainees sit at German keyboards.
     $setting = @{
         de = @{ Culture = 'de-DE'; GeoId = 94; InputMethod = '0407:00000407' }
         en = @{ Culture = 'en-GB'; GeoId = 242; InputMethod = '0809:00000407' }
     }[$LabLanguage]
-    Write-LabLog "Setze Regionaleinstellungen $($setting.Culture) (Zeitzone, Gebietsschema, Tastatur)."
+    Write-LabLog "Setting regional settings $($setting.Culture) (time zone, locale, keyboard)."
     Set-TimeZone -Id 'W. Europe Standard Time'
     Set-WinSystemLocale -SystemLocale $setting.Culture
     Set-WinHomeLocation -GeoId $setting.GeoId
@@ -192,7 +192,7 @@ function Initialize-RegionalSetting {
     $languageList[0].InputMethodTips.Add($setting.InputMethod)
     Set-WinUserLanguageList -LanguageList $languageList -Force
     if (Get-Command -Name Copy-UserInternationalSettingsToSystem -ErrorAction SilentlyContinue) {
-        # Uebernimmt die Einstellungen fuer Anmeldebildschirm und neue Benutzerprofile.
+        # Copies the settings to the sign-in screen and new user profiles.
         Copy-UserInternationalSettingsToSystem -WelcomeScreen $true -NewUser $true
     }
 }
@@ -200,7 +200,7 @@ function Initialize-RegionalSetting {
 function Save-OwnScript {
     param([Parameter(Mandatory)][string] $Destination)
     if ($PSCommandPath -and (Test-Path -Path $PSCommandPath)) {
-        # Startup-Tasks laufen bereits aus der Kopie (Phase Promote): nicht auf sich selbst kopieren.
+        # Startup tasks already run from the copy (phase Promote): do not copy onto itself.
         if ([IO.Path]::GetFullPath($PSCommandPath) -ieq [IO.Path]::GetFullPath($Destination)) {
             return
         }
@@ -221,7 +221,7 @@ function Add-SplitDnsRecord {
 
     $existing = Get-DnsServerResourceRecord -ZoneName $Zone -Name $Name -RRType $Type -ErrorAction SilentlyContinue
     if ($existing) {
-        Write-LabLog "DNS-Record $Type $Name.$Zone existiert bereits."
+        Write-LabLog "DNS record $Type $Name.$Zone already exists."
         return
     }
 
@@ -230,35 +230,35 @@ function Add-SplitDnsRecord {
         'CNAME' { Add-DnsServerResourceRecordCName -ZoneName $Zone -Name $Name -HostNameAlias $Value }
         'MX' { Add-DnsServerResourceRecordMX -ZoneName $Zone -Name $Name -MailExchange $Value -Preference 10 }
     }
-    Write-LabLog "DNS-Record $Type $Name.$Zone -> $Value angelegt."
+    Write-LabLog "DNS record $Type $Name.$Zone -> $Value created."
 }
 
 function Add-ReverseLookupZone {
-    # /24-Reverse-Zone des Lab-Subnets. Ohne sie meldet nslookup "UnKnown" und laeuft in Timeouts.
+    # /24 reverse zone of the lab subnet. Without it nslookup reports "UnKnown" and runs into timeouts.
     param([Parameter(Mandatory)][string] $IpAddress)
 
     $octets = $IpAddress.Split('.')
     $zoneName = '{0}.{1}.{2}.in-addr.arpa' -f $octets[2], $octets[1], $octets[0]
     if (Get-DnsServerZone -Name $zoneName -ErrorAction SilentlyContinue) {
-        Write-LabLog "Reverse-Zone $zoneName existiert bereits."
+        Write-LabLog "Reverse zone $zoneName already exists."
         return
     }
     $networkId = '{0}.{1}.{2}.0/24' -f $octets[0], $octets[1], $octets[2]
     Add-DnsServerPrimaryZone -NetworkId $networkId -ReplicationScope Domain -DynamicUpdate Secure
-    Write-LabLog "Reverse-Zone $zoneName ($networkId) angelegt."
+    Write-LabLog "Reverse zone $zoneName ($networkId) created."
 }
 
-# AD-Standorte je Sprache: Zentrale (alle Lab-Server) und Niederlassung (ohne DC). Gleiche Namen wie die
-# Standort-OUs in scripts/data/<Sprache>/LabUsers.psd1 (ein Test prueft das).
+# AD sites per language: head office (all lab servers) and branch (without DC). Same names as the
+# site OUs in scripts/data/<language>/LabUsers.psd1 (a test checks this).
 $LabSites = @{
     de = @{ Headquarters = 'Berlin'; Branch = 'Hamburg'; HeadquartersDescription = 'Zentrale'; BranchDescription = 'Niederlassung (ohne DC)' }
     en = @{ Headquarters = 'London'; Branch = 'Manchester'; HeadquartersDescription = 'Head office'; BranchDescription = 'Branch office (no DC)' }
 }
 
 function Initialize-LabSite {
-    # Default-First-Site-Name wird zur Zentrale mit dem /24 der Lab-Server. Die Niederlassung bekommt das
-    # folgende /24 als nominelles Subnetz (kein Azure-Subnetz) und haengt an derselben Standortverknuepfung.
-    # Idempotent und nicht fatal: Standorte sind Uebungsmaterial, die Domain funktioniert auch ohne.
+    # Default-First-Site-Name becomes the head office with the /24 of the lab servers. The branch gets the
+    # following /24 as a nominal subnet (no Azure subnet) and is attached to the same site link.
+    # Idempotent and not fatal: sites are exercise material, the domain works without them too.
     param([Parameter(Mandatory)][string] $IpAddress)
 
     $site = $LabSites[$LabLanguage]
@@ -271,12 +271,12 @@ function Initialize-LabSite {
         Invoke-WithRetry -Activity 'AD-Standorte' -Attempts 5 -DelaySeconds 60 -ScriptBlock { Invoke-LabSiteSetup -Site $site -Subnets $subnets }
     }
     catch {
-        Write-LabLog "WARNING: AD-Standorte nicht vollstaendig eingerichtet: $($_.Exception.Message)"
+        Write-LabLog "WARNING: AD sites not completely set up: $($_.Exception.Message)"
     }
 }
 
 function Invoke-LabSiteSetup {
-    # Idempotent, siehe Initialize-LabSite.
+    # Idempotent, see Initialize-LabSite.
     param([Parameter(Mandatory)][hashtable] $Site, [Parameter(Mandatory)][object[]] $Subnets)
     $default = Get-ADReplicationSite -Filter "Name -eq 'Default-First-Site-Name'"
     if ($default) {
@@ -286,28 +286,28 @@ function Invoke-LabSiteSetup {
     Set-ADReplicationSite -Identity $site.Headquarters -Description $site.HeadquartersDescription
     if (-not (Get-ADReplicationSite -Filter "Name -eq '$($site.Branch)'")) {
         New-ADReplicationSite -Name $site.Branch -Description $site.BranchDescription
-        Write-LabLog "AD-Standort $($site.Branch) angelegt."
+        Write-LabLog "AD site $($site.Branch) created."
     }
     foreach ($subnet in $subnets) {
         if (-not (Get-ADReplicationSubnet -Filter "Name -eq '$($subnet.Name)'")) {
             New-ADReplicationSubnet -Name $subnet.Name -Site $subnet.Site -Location $subnet.Site
-            Write-LabLog "Subnetz $($subnet.Name) dem Standort $($subnet.Site) zugeordnet."
+            Write-LabLog "Subnet $($subnet.Name) assigned to site $($subnet.Site)."
         }
     }
     $linkName = '{0}-{1}' -f $site.Headquarters, $site.Branch
     $link = Get-ADReplicationSiteLink -Filter "Name -eq 'DEFAULTIPSITELINK'"
     if ($link) {
         Rename-ADObject -Identity $link.DistinguishedName -NewName $linkName
-        Write-LabLog "Standortverknuepfung DEFAULTIPSITELINK in $linkName umbenannt."
+        Write-LabLog "Site link DEFAULTIPSITELINK renamed to $linkName."
     }
     if (-not ((Get-ADReplicationSiteLink -Identity $linkName).SitesIncluded | Where-Object { $_ -like "CN=$($site.Branch),*" })) {
         Set-ADReplicationSiteLink -Identity $linkName -SitesIncluded @{ Add = $site.Branch }
-        Write-LabLog "Standort $($site.Branch) in die Standortverknuepfung $linkName aufgenommen."
+        Write-LabLog "Site $($site.Branch) added to site link $linkName."
     }
 }
 
 function Register-PhaseTask {
-    # Startup-Task fuer eine spaetere Phase. Keine Secrets in den Argumenten.
+    # Startup task for a later phase. No secrets in the arguments.
     param(
         [Parameter(Mandatory)][string] $Name,
         [Parameter(Mandatory)][ValidateSet('Promote', 'PostReboot')][string] $TargetPhase
@@ -323,11 +323,11 @@ function Register-PhaseTask {
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 2) -StartWhenAvailable
     Register-ScheduledTask -TaskName $Name -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
-    Write-LabLog "Startup-Task $Name (Phase $TargetPhase) registriert."
+    Write-LabLog "Startup task $Name (phase $TargetPhase) registered."
 }
 
 function Save-PromotionSecret {
-    # DPAPI (LocalMachine), Ordner nur fuer Administratoren und SYSTEM; wird nach der Heraufstufung geloescht.
+    # DPAPI (LocalMachine), folder only for administrators and SYSTEM; deleted after the promotion.
     Add-Type -AssemblyName System.Security
     New-Item -Path $SecretDir -ItemType Directory -Force | Out-Null
     Invoke-NativeCommand -FilePath 'icacls.exe' -ArgumentList @($SecretDir, '/inheritance:r', '/grant:r', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-18:(OI)(CI)F') | Out-Null
@@ -343,21 +343,21 @@ function Get-PromotionSecret {
 }
 
 function Request-PromotionAfterReboot {
-    # Heraufstufung nach einem Neustart per Startup-Task 'Promote' wiederholen, hoechstens $MaxPromoteReboots Mal.
-    # Danach ist der Fehler fatal und steht im Log; die DC02-Schranke im Deployment meldet ihn.
+    # Repeat the promotion after a restart with startup task 'Promote', at most $MaxPromoteReboots times.
+    # After that the error is fatal and in the log; the DC02 barrier in the deployment reports it.
     param([Parameter(Mandatory)][string] $Reason)
     $attempt = 1
     if (Test-Path -Path $PromoteAttemptFile) {
         $attempt = [int](Get-Content -Path $PromoteAttemptFile -Raw) + 1
     }
     if ($attempt -gt $MaxPromoteReboots) {
-        throw "Heraufstufung nach $MaxPromoteReboots Neustarts nicht moeglich: $Reason"
+        throw "Promotion not possible after $MaxPromoteReboots restarts: $Reason"
     }
     Set-Content -Path $PromoteAttemptFile -Value $attempt -Encoding ASCII
     Save-PromotionSecret
     Register-PhaseTask -Name $PromoteTaskName -TargetPhase Promote
-    Write-LabLog "$Reason Heraufstufung nach dem Neustart (Neustart $attempt von $MaxPromoteReboots), Neustart in 60 Sekunden."
-    & shutdown.exe /r /t 60 /c 'ExchangeLab: Neustart vor der DC-Heraufstufung' /d p:4:2 | Out-Null
+    Write-LabLog "$Reason Promotion after the restart (restart $attempt of $MaxPromoteReboots), restart in 60 seconds."
+    & shutdown.exe /r /t 60 /c 'ExchangeLab: restart before the DC promotion' /d p:4:2 | Out-Null
 }
 
 function Invoke-PromotionOrReboot {
@@ -366,33 +366,33 @@ function Invoke-PromotionOrReboot {
     }
     catch {
         if ((Get-CimInstance -ClassName Win32_ComputerSystem).DomainRole -ge 4) { throw }
-        Request-PromotionAfterReboot -Reason "Heraufstufung nicht moeglich ($($_.Exception.Message))."
+        Request-PromotionAfterReboot -Reason "Promotion not possible ($($_.Exception.Message))."
     }
 }
 
 function Invoke-InstallPhase {
     $system = Get-CimInstance -ClassName Win32_ComputerSystem
     if ($system.DomainRole -ge 4) {
-        # Erneutes Deployment ueber ein Lab mit anderer Domain (z. B. <k>.intern vor 2026-12-03): sofort mit klarer
-        # Meldung abbrechen statt spaeter beim Domaenenbeitritt der anderen VMs.
+        # Repeated deployment over a lab with a different domain (e.g. <k>.intern before 2026-12-03): stop at once with a clear
+        # message instead of later at the domain join of the other VMs.
         if ($system.Domain -ne $DomainName) {
-            throw "Server ist bereits Domain Controller von $($system.Domain), das Template erwartet $DomainName. Das Lab laesst sich nicht umbauen: Ressourcen der Gruppe loeschen und neu bereitstellen."
+            throw "Server is already a domain controller of $($system.Domain), the template expects $DomainName. The lab cannot be converted: delete the resources of the group and deploy again."
         }
-        Write-LabLog 'Server ist bereits Domain Controller, nichts zu tun.'
+        Write-LabLog 'Server is already a domain controller, nothing to do.'
         return
     }
     if (Get-ScheduledTask -TaskName $PromoteTaskName -ErrorAction SilentlyContinue) {
-        Write-LabLog 'Heraufstufung nach Neustart ist bereits geplant, nichts zu tun.'
+        Write-LabLog 'Promotion after restart is already scheduled, nothing to do.'
         return
     }
 
     if (-not $SafeModePasswordB64) {
-        throw 'SafeModePasswordB64 fehlt.'
+        throw 'SafeModePasswordB64 missing.'
     }
     if ($Mode -eq 'Replica') {
         foreach ($name in 'AdminUser', 'AdminPasswordB64', 'FirstDcIp') {
             if (-not (Get-Variable -Name $name -ValueOnly)) {
-                throw "Parameter $name fehlt (Modus Replica)."
+                throw "Parameter $name missing (mode Replica)."
             }
         }
     }
@@ -400,21 +400,21 @@ function Invoke-InstallPhase {
     Initialize-DataDisk -DriveLetter 'F' -FileSystem NTFS -Label 'ADDS'
     Initialize-RegionalSetting
 
-    Write-LabLog 'Installiere AD DS und DNS.'
-    Invoke-WithRetry -Activity 'AD DS und DNS installieren' -Attempts 3 -DelaySeconds 120 -ScriptBlock {
+    Write-LabLog 'Installing AD DS and DNS.'
+    Invoke-WithRetry -Activity 'Install AD DS and DNS' -Attempts 3 -DelaySeconds 120 -ScriptBlock {
         $feature = Install-WindowsFeature -Name AD-Domain-Services, DNS -IncludeManagementTools
         if (-not $feature.Success) {
-            throw "Installation von AD-Domain-Services/DNS fehlgeschlagen (Exit-Code $($feature.ExitCode))."
+            throw "Installation of AD Domain Services/DNS failed (exit code $($feature.ExitCode))."
         }
     }
 
-    # Windows-Wartung nach dem ersten Start (CbsTask, LanguageFeaturesOnDemand) merkt nach etwa
-    # 12-16 Minuten einen Neustart vor. Danach verweigert dcpromo die Heraufstufung ("Role change is in
-    # progress or this computer needs to be restarted"), auch mit -SkipPreChecks. Je nach Zeitpunkt trifft
-    # das den ersten oder den weiteren DC (im Testdeployment nachgewiesen). In diesem Fall erst neu starten
-    # und per Startup-Task heraufstufen. Der Run Command meldet trotzdem Erfolg: Alle nachfolgenden Schritte
-    # warten ohnehin per Wait-DomainController bzw. die DC02-Schranke, bis der DC wirklich bereit ist.
-    # Dasselbe gilt fuer einen fehlgeschlagenen Heraufstufungsversuch (z. B. Erstreplikation, RPC).
+    # Windows servicing after the first start (CbsTask, LanguageFeaturesOnDemand) schedules a restart after
+    # about 12-16 minutes. After that dcpromo refuses the promotion ("Role change is in
+    # progress or this computer needs to be restarted"), even with -SkipPreChecks. Depending on the timing this
+    # hits the first or the additional DC (shown in a test deployment). In that case restart first
+    # and promote with a startup task. The Run Command still reports success: all following steps
+    # wait anyway with Wait-DomainController or the DC02 barrier until the DC is really ready.
+    # The same applies to a failed promotion attempt (e.g. initial replication, RPC).
     Invoke-PromotionOrReboot
 }
 
@@ -424,12 +424,12 @@ function Invoke-PromotePhase {
             Remove-Item -Path $SecretFile -Force -ErrorAction SilentlyContinue
             Unregister-ScheduledTask -TaskName $PromoteTaskName -Confirm:$false -ErrorAction SilentlyContinue
             if (-not (Test-Path -Path $MarkerFile) -and -not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) {
-                # Der letzte Versuch hat Fehler gemeldet, die Heraufstufung ist aber doch wirksam geworden.
-                Write-LabLog 'Server ist bereits Domain Controller, Einrichtung wie in Phase PostReboot.'
+                # The last attempt reported errors, but the promotion took effect after all.
+                Write-LabLog 'Server is already a domain controller, setup as in phase PostReboot.'
                 Invoke-PostRebootPhase
                 return
             }
-            Write-LabLog 'Server ist bereits Domain Controller, nichts zu tun.'
+            Write-LabLog 'Server is already a domain controller, nothing to do.'
             return
         }
         $secret = Get-PromotionSecret
@@ -438,12 +438,12 @@ function Invoke-PromotePhase {
         Remove-Item -Path $SecretFile -Force
         Unregister-ScheduledTask -TaskName $PromoteTaskName -Confirm:$false -ErrorAction SilentlyContinue
 
-        # Startup-Tasks laufen frueh im Boot: erst warten, bis das Netz bzw. der erste DC erreichbar ist.
+        # Startup tasks run early in the boot: first wait until the network or the first DC is reachable.
         if ($Mode -eq 'Replica') {
             $deadline = (Get-Date).AddMinutes(10)
             while (-not (Test-NetConnection -ComputerName $FirstDcIp -Port 389 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
                 if ((Get-Date) -gt $deadline) {
-                    Request-PromotionAfterReboot -Reason "Erster DC $FirstDcIp nach 10 Minuten nicht per LDAP erreichbar."
+                    Request-PromotionAfterReboot -Reason "First DC $FirstDcIp not reachable by LDAP after 10 minutes."
                     return
                 }
                 Start-Sleep -Seconds 15
@@ -453,11 +453,11 @@ function Invoke-PromotePhase {
             Start-Sleep -Seconds 30
         }
 
-        # Ein vorgemerkter Neustart (Windows-Wartung) oder ein fehlgeschlagener Versuch fuehrt zum naechsten Neustart.
+        # A scheduled restart (Windows servicing) or a failed attempt leads to the next restart.
         Invoke-PromotionOrReboot
     }
     catch {
-        # Ohne Secret und Task kein endloser Kreislauf; der Fehler steht im Log.
+        # Without secret and task there is no endless loop; the error is in the log.
         Remove-Item -Path $SecretFile -Force -ErrorAction SilentlyContinue
         Unregister-ScheduledTask -TaskName $PromoteTaskName -Confirm:$false -ErrorAction SilentlyContinue
         throw
@@ -465,7 +465,7 @@ function Invoke-PromotePhase {
 }
 
 function Invoke-Promotion {
-    # Erst Registrierung des Startup-Tasks, dann Heraufstufung: so laeuft PostReboot garantiert nach dem Neustart.
+    # Register the startup task first, then promote: this way PostReboot is sure to run after the restart.
     Register-PhaseTask -Name $TaskName -TargetPhase PostReboot
 
     $safeModePassword = ConvertTo-SecureString -String (ConvertFrom-Base64String $SafeModePasswordB64) -AsPlainText -Force
@@ -483,31 +483,31 @@ function Invoke-Promotion {
     }
 
     try {
-        # Die Windows-Wartung kann den Neustart auch erst nach dem Start dieser Phase vormerken (12-16 min nach dem Boot).
+        # Windows servicing can schedule the restart even after this phase has started (12-16 min after boot).
         if (Test-CbsRebootPending) {
-            throw 'Windows-Wartung hat einen Neustart vorgemerkt (CBS RebootPending).'
+            throw 'Windows servicing has scheduled a restart (CBS RebootPending).'
         }
         if ($Mode -eq 'Forest') {
-            Write-LabLog "Lege Forest $DomainName (NetBIOS $NetbiosName, Functional Level 2016) an."
+            Write-LabLog "Creating forest $DomainName (NetBIOS $NetbiosName, functional level 2016)."
             $result = Install-ADDSForest @commonParams -DomainName $DomainName -DomainNetbiosName $NetbiosName -ForestMode 'WinThreshold' -DomainMode 'WinThreshold'
-            # Der erste DC nutzt sich selbst als DNS-Server.
+            # The first DC uses itself as DNS server.
             $dnsServers = @('127.0.0.1')
         }
         else {
-            # UPN-Format: von einem Rechner ausserhalb der Domain scheitert NETBIOS\Benutzer.
+            # UPN format: from a computer outside the domain NETBIOS\user fails.
             $adminPassword = ConvertTo-SecureString -String (ConvertFrom-Base64String $AdminPasswordB64) -AsPlainText -Force
             $credential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList "$AdminUser@$DomainName", $adminPassword
-            Write-LabLog "Stufe weiteren DC fuer $DomainName herauf (Quelle der Erstreplikation: $FirstDcIp)."
+            Write-LabLog "Promoting additional DC for $DomainName (source of the initial replication: $FirstDcIp)."
             $result = Install-ADDSDomainController @commonParams -DomainName $DomainName -Credential $credential
-            # Erster DC zuerst, eigene Adresse nur als zweiter Eintrag (Microsoft-Empfehlung, sonst Startverzoegerung).
+            # First DC first, own address only as second entry (Microsoft recommendation, otherwise slow start).
             $dnsServers = @($FirstDcIp, '127.0.0.1')
         }
         if ($result.Status -ne 'Success') {
-            throw "Heraufstufung ($Mode) meldet Status '$($result.Status)': $($result.Message)"
+            throw "Promotion ($Mode) reports status '$($result.Status)': $($result.Message)"
         }
     }
     catch {
-        # Ohne Heraufstufung darf PostReboot nach dem naechsten Start nicht laufen (er wuerde 30 min auf AD warten).
+        # Without a promotion PostReboot must not run after the next start (it would wait 30 min for AD).
         if ((Get-CimInstance -ClassName Win32_ComputerSystem).DomainRole -lt 4) {
             Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
         }
@@ -516,10 +516,10 @@ function Invoke-Promotion {
 
     $adapter = Get-NetAdapter | Where-Object Status -EQ 'Up' | Select-Object -First 1
     Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -ServerAddresses $dnsServers
-    Write-LabLog "DNS-Client von Adapter $($adapter.Name) zeigt auf $($dnsServers -join ', ')."
+    Write-LabLog "DNS client of adapter $($adapter.Name) points to $($dnsServers -join ', ')."
 
-    Write-LabLog "Heraufstufung ($Mode) abgeschlossen. Neustart in 120 Sekunden."
-    & shutdown.exe /r /t 120 /c 'ExchangeLab: Neustart nach DC-Heraufstufung' /d p:4:2 | Out-Null
+    Write-LabLog "Promotion ($Mode) finished. Restart in 120 seconds."
+    & shutdown.exe /r /t 120 /c 'ExchangeLab: restart after DC promotion' /d p:4:2 | Out-Null
 }
 
 function Invoke-PostRebootPhase {
@@ -529,57 +529,57 @@ function Invoke-PostRebootPhase {
             if ((Get-Service -Name NTDS).Status -eq 'Running' -and (Get-Service -Name DNS).Status -eq 'Running') {
                 Import-Module ActiveDirectory
                 Get-ADDomain -Identity $DomainName | Out-Null
-                # Ein neuer Replikat-DC wartet nach dem ersten Start auf die AD-Erstsynchronisation.
-                # Bis dahin laeuft der Dienst, die DNS-Cmdlets melden aber "Failed to get information for server".
+                # A new replica DC waits for the initial AD synchronization after the first start.
+                # Until then the service runs, but the DNS cmdlets report "Failed to get information for server".
                 Get-DnsServerForwarder -ErrorAction Stop | Out-Null
                 break
             }
         }
         catch {
-            Write-LabLog "AD/DNS noch nicht bereit: $($_.Exception.Message)"
+            Write-LabLog "AD/DNS not ready yet: $($_.Exception.Message)"
         }
         if ((Get-Date) -gt $deadline) {
-            throw 'AD DS/DNS nach 30 Minuten nicht bereit.'
+            throw 'AD DS/DNS not ready after 30 minutes.'
         }
         Start-Sleep -Seconds 20
     }
-    Write-LabLog 'AD DS und DNS laufen.'
+    Write-LabLog 'AD DS and DNS are running.'
 
-    # Nach einem Neustart wartet ein DC sonst auf die Erstsynchronisation mit einem Partner, bevor DNS antwortet
-    # (Ereignis 4013). Starten beide DCs gleichzeitig neu (Update-Lauf), haengt DNS dann minutenlang.
+    # After a restart a DC otherwise waits for the initial synchronization with a partner before DNS answers
+    # (event 4013). If both DCs restart at the same time (update run), DNS then hangs for minutes.
     Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\NTDS\Parameters' -Name 'Repl Perform Initial Synchronizations' -Value 0 -Type DWord
-    Write-LabLog 'Erstsynchronisation nach dem Start abgeschaltet (Repl Perform Initial Synchronizations = 0).'
+    Write-LabLog 'Initial synchronization after start turned off (Repl Perform Initial Synchronizations = 0).'
 
-    # Alle Schritte sind idempotent. Bleiben sie 30 Minuten erfolglos, endet die Phase mit FEHLER; der Startup-Task
-    # bleibt dann registriert und versucht es beim naechsten Start erneut.
-    Invoke-WithRetry -Activity 'DNS-Einrichtung' -Attempts 30 -DelaySeconds 60 -ScriptBlock { Initialize-DcDnsSetting }
+    # All steps are idempotent. If they stay unsuccessful for 30 minutes, the phase ends with ERROR; the startup task
+    # then stays registered and tries again at the next start.
+    Invoke-WithRetry -Activity 'DNS setup' -Attempts 30 -DelaySeconds 60 -ScriptBlock { Initialize-DcDnsSetting }
 
     Set-Content -Path $MarkerFile -Value (Get-Date -Format o) -Encoding ASCII
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
-    Write-LabLog 'Domain Controller fertig eingerichtet, Startup-Task entfernt.'
+    Write-LabLog 'Domain controller set up, startup task removed.'
 }
 
 function Initialize-DcDnsSetting {
-    # Forwarder sind pro DNS-Server gespeichert und werden nicht repliziert, also auf jedem DC setzen.
+    # Forwarders are stored per DNS server and not replicated, so set them on every DC.
     Set-DnsServerForwarder -IPAddress '168.63.129.16'
-    Write-LabLog 'DNS-Forwarder 168.63.129.16 (Azure DNS) gesetzt.'
+    Write-LabLog 'DNS forwarder 168.63.129.16 (Azure DNS) set.'
 
-    # Die AD-integrierten Zonen legt nur der erste DC an, weitere DCs bekommen sie per Replikation.
+    # Only the first DC creates the AD-integrated zones, further DCs get them by replication.
     if ($Mode -eq 'Forest') {
-        # Vor der DNS-Registrierung und vor dem Domaenenbeitritt der Exchange-VM, damit PTR-Records dynamisch entstehen.
+        # Before the DNS registration and before the domain join of the Exchange VM, so that PTR records are created dynamically.
         Add-ReverseLookupZone -IpAddress $ExchangeIp
-        # Vor der DNS-Registrierung, damit die standortbezogenen SRV-Records gleich unter dem neuen Namen entstehen.
+        # Before the DNS registration, so that the site-specific SRV records are created under the new name right away.
         Initialize-LabSite -IpAddress $ExchangeIp
     }
 
     & ipconfig.exe /registerdns | Out-Null
     & nltest.exe /dsregdns | Out-Null
-    Write-LabLog 'DNS-Registrierung des DC angestossen.'
+    Write-LabLog 'DNS registration of the DC triggered.'
 
     if ($Mode -eq 'Forest') {
         if (-not (Get-DnsServerZone -Name $PublicDomainName -ErrorAction SilentlyContinue)) {
             Add-DnsServerPrimaryZone -Name $PublicDomainName -ReplicationScope Domain
-            Write-LabLog "Split-DNS-Zone $PublicDomainName angelegt."
+            Write-LabLog "Split DNS zone $PublicDomainName created."
         }
         Add-SplitDnsRecord -Zone $PublicDomainName -Name 'mail' -Type A -Value $ExchangeIp
         Add-SplitDnsRecord -Zone $PublicDomainName -Name 'autodiscover' -Type CNAME -Value "mail.$PublicDomainName."
@@ -594,7 +594,7 @@ try {
         'Promote' { Invoke-PromotePhase }
         'PostReboot' { Invoke-PostRebootPhase }
     }
-    Write-LabLog 'Ende ohne Fehler.'
+    Write-LabLog 'Finished without errors.'
     exit 0
 }
 catch {

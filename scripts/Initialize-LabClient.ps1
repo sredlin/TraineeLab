@@ -1,60 +1,60 @@
 <#
 .SYNOPSIS
-    Richtet den Windows-11-Client des Exchange-Labs ein.
+    Sets up the Windows 11 client of the Exchange lab.
 
 .DESCRIPTION
-    Phase 'Prepare' (Azure Managed Run Command als LocalSystem, vor dem Domaenenbeitritt, parallel zum DC-Aufbau):
-      - aktive Nutzungszeit 06-23 Uhr per Richtlinie: Windows Update startet waehrend des Aufbaus und
-        tagsueber nicht neu, Neustarts fallen auf das abendliche Herunterfahren
-      - BlockAADWorkplaceJoin: Die Office-Aktivierung mit dem Konto aus dem Microsoft-365-Demo-Tenant
-        registriert den Lab-Client nicht in Entra ID
-      - Sprache nach LabLanguage: de = Sprachpaket de-DE als Anzeigesprache, en = Oberflaeche en-US mit
-        Formaten en-GB; Zeitzone, Gebietsschema, deutsche Tastatur
-      - Microsoft 365 Apps (de-de bzw. en-gb, 64 Bit, Monthly Enterprise Channel) per Office Deployment Tool,
-        ohne Access, Publisher, Teams, Skype/Lync, Groove und Bing
-      - Devolutions Remote Desktop Manager Free mit .NET Desktop Runtime 10, Richtlinien (kein Onboarding,
-        keine Update-/Konto-Hinweise), PowerShell 7 und dem Modul Devolutions.PowerShell
-      - winget-Pakete (Parameter WingetPackages, Standard VS Code) maschinenweit in der neuesten Version ueber das
-        Modul Microsoft.WinGet.Client unter PowerShell 7 (die winget-CLI ist im SYSTEM-Kontext nicht supportet).
-        Der Task TraineeLab-WinGetUpdate haelt sie aktuell (beim Start und taeglich 12:00). VS Code meldet per
-        Richtlinie keine Updates, weil Lab-Benutzer ohne Adminrechte sie nicht installieren koennen.
+    Phase 'Prepare' (Azure Managed Run Command as LocalSystem, before the domain join, in parallel to the DC setup):
+      - active hours 06-23 by policy: Windows Update does not restart during the setup and
+        during the day, restarts fall on the evening shutdown
+      - BlockAADWorkplaceJoin: activating Office with the account from the Microsoft 365 demo tenant
+        does not register the lab client in Entra ID
+      - language by LabLanguage: de = language pack de-DE as display language, en = user interface en-US with
+        formats en-GB; time zone, locale, German keyboard
+      - Microsoft 365 Apps (de-de or en-gb, 64-bit, Monthly Enterprise Channel) with the Office Deployment Tool,
+        without Access, Publisher, Teams, Skype/Lync, Groove and Bing
+      - Devolutions Remote Desktop Manager Free with .NET Desktop Runtime 10, policies (no onboarding,
+        no update or account notices), PowerShell 7 and the module Devolutions.PowerShell
+      - winget packages (parameter WingetPackages, default VS Code) machine-wide in the latest version through the
+        module Microsoft.WinGet.Client under PowerShell 7 (the winget CLI is not supported in the SYSTEM context).
+        The task TraineeLab-WinGetUpdate keeps them up to date (at startup and daily at 12:00). By policy VS Code
+        reports no updates, because lab users without admin rights cannot install them.
 
-    Phase 'Complete' (Run Command nach dem Domaenenbeitritt):
-      - wartet, bis Domaenenbeitritt und Secure Channel stehen
-      - Domaenen-Benutzer in die lokale Gruppe Remotedesktopbenutzer (per SID, unabhaengig von der Sprache)
-      - gemeinsame RDM-Datenquelle (XML) mit RDP-Verbindungen zu allen Lab-Servern und den Domain-Admin-
-        Zugangsdaten; Active Setup bindet sie bei der ersten Anmeldung jedes Benutzers als Arbeitsbereich ein.
-        RDM verschluesselt Passwoerter mit einem eingebauten Schluessel: Jeder Benutzer des Clients kann das
-        Admin-Passwort auslesen (bewusste Entscheidung fuer den Lab-Komfort).
-        Dazu Web-Eintraege OWA und ECP ohne Zugangsdaten, sie oeffnen im Standardbrowser.
-      - Lab-Info.txt und OWA-Verknuepfung auf dem oeffentlichen Desktop
+    Phase 'Complete' (Run Command after the domain join):
+      - waits until the domain join and the secure channel are in place
+      - Domain Users into the local group Remote Desktop Users (by SID, independent of the language)
+      - shared RDM data source (XML) with RDP connections to all lab servers and the domain admin
+        credentials; Active Setup adds it as a workspace at the first sign-in of every user.
+        RDM encrypts passwords with a built-in key: every user of the client can read the
+        admin password (a deliberate decision for convenience in the lab).
+        Plus web entries OWA and ECP without credentials, they open in the default browser.
+      - Lab-Info.txt and OWA shortcut on the public desktop
 
-    Fehler bei Sprachpaket, Office, Remote Desktop Manager und winget-Paketen sind nicht fatal: Das Lab bleibt
-    nutzbar, das Log nennt die Ursache.
-    Das Skript ist idempotent und enthaelt bewusst nur ASCII-Zeichen (Windows PowerShell 5.1).
+    Errors with the language pack, Office, Remote Desktop Manager and winget packages are not fatal: the lab stays
+    usable, the log names the cause.
+    The script is idempotent and deliberately contains only ASCII characters (Windows PowerShell 5.1).
 #>
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'AdminPasswordB64', Justification = 'Run Command uebergibt Parameter nur als String; Wert ist Base64 und kommt aus protectedParameters.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'AdminPasswordB64', Justification = 'Run Command passes parameters only as strings; the value is Base64 and comes from protectedParameters.')]
 [CmdletBinding()]
 param(
     [ValidateSet('Prepare', 'Complete')]
     [string] $Phase = 'Prepare',
 
-    # Sprache der Lab-Daten: de = Sprachpaket und Formate de-DE, Office de-de; en = Oberflaeche en-US aus dem
-    # Image, Formate en-GB, Office en-gb; deutsche Tastatur in beiden Faellen. Bestimmt auch die Lab-Info.
+    # Language of the lab data: de = language pack and formats de-DE, Office de-de; en = user interface en-US from the
+    # image, formats en-GB, Office en-gb; German keyboard in both cases. Also determines the Lab-Info.
     [ValidateSet('de', 'en')]
     [string] $LabLanguage = 'de',
 
-    # Nur Phase 'Prepare':
+    # Phase 'Prepare' only:
     [ValidateSet('O365ProPlusRetail', 'O365BusinessRetail')]
     [string] $OfficeProductId = 'O365ProPlusRetail',
 
     [ValidateSet('Install', 'Skip')]
     [string] $RemoteDesktopManager = 'Install',
 
-    # Komma-getrennte winget-Paket-IDs, maschinenweit installiert und per Task aktuell gehalten.
+    # Comma-separated winget package IDs, installed machine-wide and kept up to date by a task.
     [string] $WingetPackages = '',
 
-    # Nur Phase 'Complete':
+    # Phase 'Complete' only:
     [string] $DomainName,
     [string] $NetbiosName,
     [string] $PublicDomainName,
@@ -76,56 +76,56 @@ $InstallDir = Join-Path $LabRoot 'Install'
 $OdtDir = Join-Path $InstallDir 'OfficeDeploymentTool'
 $OutlookExe = Join-Path $env:ProgramFiles 'Microsoft Office\root\Office16\OUTLOOK.EXE'
 
-# Office Deployment Tool, Quelle: Microsoft Download Center (URL und SHA256 aus dem winget-Manifest
-# Microsoft.OfficeDeploymentTool, Datei von Microsoft signiert). Beim Aktualisieren beides gemeinsam aendern.
+# Office Deployment Tool, source: Microsoft Download Center (URL and SHA256 from the winget manifest
+# Microsoft.OfficeDeploymentTool, file signed by Microsoft). When updating, change both together.
 $OfficeDeploymentTool = @{
     Version = '16.0.20430.20146'
     Url     = 'https://download.microsoft.com/download/6c1eeb25-cf8b-41d9-8d0d-cc1dbc032140/officedeploymenttool_20430-20146.exe'
     Sha256  = 'af1594121ab610cd8abc3dd6ff0a504e0cbc6ce54372e5c3813926352d1179c6'
 }
 
-# Remote Desktop Manager und seine Voraussetzungen. Beim Aktualisieren jeweils URL und Hash gemeinsam aendern.
-# .NET Desktop Runtime 10, Quelle: Microsoft (URL und SHA512 aus
-# https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json, Microsoft veroeffentlicht nur SHA512).
+# Remote Desktop Manager and its prerequisites. When updating, change URL and hash together each time.
+# .NET Desktop Runtime 10, source: Microsoft (URL and SHA512 from
+# https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json, Microsoft publishes only SHA512).
 $DotNetDesktopRuntime = @{
     Version = '10.0.15'
     Url     = 'https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/10.0.15/windowsdesktop-runtime-10.0.15-win-x64.exe'
     Sha512  = 'f838960962172f1a769c49fa600e6f60f56f8d08a28e3cb878890ffc2e3a7a2e1b65697588e23efa767b8b8e8523ec01f55e875120507dde16d9a0869102dab3'
 }
 
-# Devolutions Remote Desktop Manager (Free nutzt dasselbe MSI wie die Bezahlversion), Quelle: Devolutions-CDN
-# (URL und SHA256 aus https://devolutions.net/productinfo.json, RDMWindows.Current, x64-MSI).
+# Devolutions Remote Desktop Manager (Free uses the same MSI as the paid version), source: Devolutions CDN
+# (URL and SHA256 from https://devolutions.net/productinfo.json, RDMWindows.Current, x64 MSI).
 $RdmInstaller = @{
     Version = '2026.3.19.0'
     Url     = 'https://cdn.devolutions.net/download/Setup.RemoteDesktopManager.win-x64.2026.3.19.0.msi'
     Sha256  = 'F84774C4C66086620BC5611B9BEB82D1A1C44A43F02608D731AA0A5198F01FA0'
 }
 
-# PowerShell 7 LTS fuer das RDM-Modul (Devolutions.PowerShell laeuft nur unter PowerShell 7.6), gleicher Pin wie in
-# Initialize-ExchangeServer.ps1. Quelle: GitHub-Release PowerShell/PowerShell (SHA256 aus den Release-Assets).
+# PowerShell 7 LTS for the RDM module (Devolutions.PowerShell runs only under PowerShell 7.6), same pin as in
+# Initialize-ExchangeServer.ps1. Source: GitHub release PowerShell/PowerShell (SHA256 from the release assets).
 $PowerShell7 = @{
     Url       = 'https://github.com/PowerShell/PowerShell/releases/download/v7.6.9/PowerShell-7.6.9-win-x64.msi'
     Sha256    = '50d33c7494aaf82b987cfd4de3f232d04f91fdd4c0deeca8a669cced3e7cf8f9'
     Arguments = '/quiet /norestart ADD_PATH=1 DISABLE_TELEMETRY=1 USE_MU=0 ENABLE_MU=0'
 }
 
-# RDM-PowerShell-Modul aus der PowerShell Gallery: legt Datenquelle und Verbindungen ohne Oberflaeche an.
+# RDM PowerShell module from the PowerShell Gallery: creates the data source and connections without a user interface.
 $RdmModule = @{
     Name    = 'Devolutions.PowerShell'
     Version = '2026.3.4'
 }
 
-# winget-Pakete: Modul Microsoft.WinGet.Client in fester Version (gleicher Pin wie in Initialize-ExchangeServer.ps1),
-# die Pakete selbst immer in der neuesten Version. Skript und Paketliste liegen fuer den Update-Task in einem
-# Ordner, den nur SYSTEM und Administratoren aendern duerfen (der Task laeuft als SYSTEM).
+# winget packages: module Microsoft.WinGet.Client in a fixed version (same pin as in Initialize-ExchangeServer.ps1),
+# the packages themselves always in the latest version. Script and package list are in a
+# folder that only SYSTEM and administrators may change (the task runs as SYSTEM).
 $WinGetClientVersion = '1.29.380'
 $WinGetDir = Join-Path $env:ProgramData 'TraineeLab\WinGet'
 $WinGetToolFile = Join-Path $WinGetDir 'WinGetTool.ps1'
 $WinGetIdFile = Join-Path $WinGetDir 'Packages.txt'
 $WinGetUpdateTaskName = 'TraineeLab-WinGetUpdate'
 
-# Sprache je Lab-Sprache. Englisch: Oberflaeche en-US bleibt (kein Sprachpaket, schneller), Formate en-GB.
-# Tastatur in beiden Faellen Deutsch, weil die Azubis an deutschen Tastaturen sitzen.
+# Language per lab language. English: user interface en-US stays (no language pack, faster), formats en-GB.
+# Keyboard German in both cases, because the trainees sit at German keyboards.
 $ClientLanguage = @{
     de = @{ LanguagePack = 'de-DE'; Culture = 'de-DE'; GeoId = 94; InputMethod = '0407:00000407'; Office = 'de-de'; SampleUser = 'mmustermann' }
     en = @{ LanguagePack = ''; Culture = 'en-GB'; GeoId = 242; InputMethod = '0809:00000407'; Office = 'en-gb'; SampleUser = 'fbloggs' }
@@ -138,10 +138,10 @@ $RdmDataDir = Join-Path $env:ProgramData 'TraineeLab\RemoteDesktopManager'
 $RdmWorkspaceFile = Join-Path $RdmDataDir 'Lab-Server.xml'
 $RdmActiveSetupKey = 'HKLM:\SOFTWARE\Microsoft\Active Setup\Installed Components\TraineeLab-RemoteDesktopManager'
 
-# Laeuft unter PowerShell 7 als SYSTEM: legt die XML-Datenquelle mit den Verbindungen neu an.
-# Server, Web-Eintraege und Passwort kommen per Umgebungsvariable (nicht in der Kommandozeile, Windows
-# PowerShell 5.1 wuerde die Anfuehrungszeichen im JSON beim Aufruf von pwsh verlieren). Ein fehlerhafter
-# Web-Eintrag meldet WEBERROR, die RDP-Verbindungen bleiben.
+# Runs under PowerShell 7 as SYSTEM: creates the XML data source with the connections anew.
+# Servers, web entries and password come by environment variable (not on the command line, Windows
+# PowerShell 5.1 would lose the quotation marks in the JSON when calling pwsh). A faulty
+# web entry reports WEBERROR, the RDP connections stay.
 $RdmCreateWorkspaceScript = @'
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -160,7 +160,7 @@ foreach ($server in ($env:TRAINEELAB_RDM_SERVERS | ConvertFrom-Json)) {
 }
 foreach ($web in ($env:TRAINEELAB_RDM_WEB | ConvertFrom-Json)) {
     try {
-        # Ohne Zugangsdaten, extern im Standardbrowser des Benutzers.
+        # Without credentials, external in the user's default browser.
         $entry = New-RDMEntry -Name $web.Name -Host $web.Url -Type WebBrowser
         $entry.WebBrowserUrl = $web.Url
         $entry.OpenEmbedded = $false
@@ -173,8 +173,8 @@ foreach ($web in ($env:TRAINEELAB_RDM_WEB | ConvertFrom-Json)) {
 'ENTRIES|' + ((Get-RDMEntry | ForEach-Object { $_.Name }) -join ',')
 '@
 
-# Laeuft per Active Setup einmal pro Benutzer bei der Anmeldung (PowerShell 7, Benutzerkontext): bindet die
-# gemeinsame Datenquelle als Standard-Arbeitsbereich ein. Manuell erneut ausfuehrbar.
+# Runs by Active Setup once per user at sign-in (PowerShell 7, user context): adds the
+# shared data source as the default workspace. Can be run again by hand.
 $RdmRegisterWorkspaceScript = @'
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -197,9 +197,9 @@ catch {
 }
 '@
 
-# Laeuft unter PowerShell 7 als SYSTEM: installiert die Pakete aus IdFile maschinenweit, mit -Update bringt es
-# installierte Pakete auf die neueste Version (Task TraineeLab-WinGetUpdate, Ausgabe dann in LogFile).
-# Ausgabe fuer den Aufrufer: RESULT|<id>|<status>|<detail> und INFO|<text>.
+# Runs under PowerShell 7 as SYSTEM: installs the packages from IdFile machine-wide, with -Update it brings
+# installed packages to the latest version (task TraineeLab-WinGetUpdate, output then in LogFile).
+# Output for the caller: RESULT|<id>|<status>|<detail> and INFO|<text>.
 $WinGetHelperScript = @'
 param(
     [Parameter(Mandatory)][string] $IdFile,
@@ -232,11 +232,11 @@ function Invoke-Package([string] $Id) {
     }
     if ($installed) {
         $result = Update-WinGetPackage -Id $Id -Source winget -MatchOption EqualsCaseInsensitive -Mode Silent -Force
-        $action = "aktualisiert von $($installed.InstalledVersion)"
+        $action = "updated from $($installed.InstalledVersion)"
     }
     else {
         $result = Install-WinGetPackage -Id $Id -Source winget -MatchOption EqualsCaseInsensitive -Mode Silent -Scope SystemOrUnknown -Force
-        $action = 'installiert'
+        $action = 'installed'
     }
     Write-Result -Id $Id -Status $result.Status -Detail "$action, Installer-Code $($result.InstallerErrorCode)"
 }
@@ -250,7 +250,7 @@ try {
     Import-Module -Name Microsoft.WinGet.Client -RequiredVersion $ModuleVersion
 }
 catch {
-    $message = "Modul Microsoft.WinGet.Client $ModuleVersion nicht verfuegbar: $($_.Exception.Message)"
+    $message = "Module Microsoft.WinGet.Client $ModuleVersion not available: $($_.Exception.Message)"
     foreach ($id in $ids) { Write-Result -Id $id -Status 'Error' -Detail $message }
     exit 1
 }
@@ -263,10 +263,10 @@ foreach ($id in $ids) {
     }
     catch { $message = $_.Exception.Message }
     if (-not $repaired) {
-        # winget (App Installer) fuer SYSTEM nicht nutzbar, z. B. auf einem frischen Image: einmal reparieren.
+        # winget (App Installer) not usable for SYSTEM, e.g. on a fresh image: repair once.
         $repaired = $true
-        "INFO|${id}: $message - starte Repair-WinGetPackageManager"
-        Write-Log "${id}: $message - starte Repair-WinGetPackageManager"
+        "INFO|${id}: $message - starting Repair-WinGetPackageManager"
+        Write-Log "${id}: $message - starting Repair-WinGetPackageManager"
         try {
             Repair-WinGetPackageManager -AllUsers -Force -Latest | Out-Null
             Invoke-Package -Id $id
@@ -290,25 +290,25 @@ function Write-LabLog {
 }
 
 function Invoke-NativeCommand {
-    # Externes Programm mit Ausgabe und Exit-Code. Windows PowerShell 5.1 wirft bei "2>&1" unter ErrorActionPreference
-    # Stop schon die erste stderr-Zeile als Fehler, bevor der Exit-Code pruefbar ist (Testdeployment 2026-11-26).
+    # External program with output and exit code. Windows PowerShell 5.1 with "2>&1" under ErrorActionPreference
+    # Stop throws the first stderr line as an error before the exit code can be checked (test deployment 2026-11-26).
     param(
         [Parameter(Mandatory)][string] $FilePath,
         [string[]] $ArgumentList = @(),
         [int[]] $SuccessExitCodes = @(0),
         [switch] $NoThrow
     )
-    $null = Get-Command -Name $FilePath -CommandType Application -ErrorAction Stop  # sonst bliebe ein alter Exit-Code stehen
+    $null = Get-Command -Name $FilePath -CommandType Application -ErrorAction Stop  # otherwise an old exit code would remain
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try { $raw = @(& $FilePath @ArgumentList 2>&1) }
     finally { $ErrorActionPreference = $previousPreference }
     $exitCode = $LASTEXITCODE
     $output = @($raw | ForEach-Object { "$_" })
-    # stdout allein (z. B. Zusammenfassungen): Die Reihenfolge gegenueber stderr ist bei 2>&1 nicht garantiert.
+    # stdout only (e.g. summaries): the order relative to stderr is not guaranteed with 2>&1.
     $stdOut = @($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
     if ($SuccessExitCodes -notcontains $exitCode -and -not $NoThrow) {
-        throw ('{0} endete mit Exit-Code {1}: {2}' -f (Split-Path -Path $FilePath -Leaf), $exitCode, (($output | Select-Object -Last 5) -join ' '))
+        throw ('{0} exited with exit code {1}: {2}' -f (Split-Path -Path $FilePath -Leaf), $exitCode, (($output | Select-Object -Last 5) -join ' '))
     }
     [pscustomobject]@{ ExitCode = $exitCode; Output = $output; StdOut = $stdOut }
 }
@@ -325,7 +325,7 @@ function Invoke-WithRetry {
             return & $ScriptBlock
         }
         catch {
-            Write-LabLog "$Activity - Versuch $i/$Attempts fehlgeschlagen: $($_.Exception.Message)"
+            Write-LabLog "$Activity - attempt $i/$Attempts failed: $($_.Exception.Message)"
             if ($i -eq $Attempts) { throw }
             Start-Sleep -Seconds $DelaySeconds
         }
@@ -334,13 +334,13 @@ function Invoke-WithRetry {
 
 function Write-Utf8File {
     param([Parameter(Mandatory)][string] $Path, [Parameter(Mandatory)][string] $Content)
-    # Mit BOM, damit Editor und Windows PowerShell 5.1 Umlaute korrekt lesen.
+    # With BOM, so that editors and Windows PowerShell 5.1 read umlauts correctly.
     [IO.File]::WriteAllText($Path, $Content, (New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $true))
 }
 
 function Initialize-ReadOnlyFolderAcl {
-    # Nur SYSTEM und Administratoren aendern, Benutzer lesen: Aus diesen Ordnern startet SYSTEM Skripte. Ohne eigene
-    # ACL erbten Ordner z. B. unter C:\ das Aendern-Recht der authentifizierten Benutzer.
+    # Only SYSTEM and administrators change, users read: SYSTEM starts scripts from these folders. Without their own
+    # ACL, folders e.g. under C:\ would inherit the modify right of authenticated users.
     param([Parameter(Mandatory)][string] $Path)
     $inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
     $acl = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
@@ -355,24 +355,24 @@ function Initialize-ReadOnlyFolderAcl {
 #region Phase Prepare
 
 function Initialize-ClientPolicy {
-    # Richtlinie "Automatischen Neustart waehrend der Nutzungszeit deaktivieren" (maximal 18 Stunden).
+    # Policy "Turn off auto-restart for updates during active hours" (at most 18 hours).
     $updateKey = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
     New-Item -Path $updateKey -Force | Out-Null
     Set-ItemProperty -Path $updateKey -Name 'SetActiveHours' -Value 1 -Type DWord
     Set-ItemProperty -Path $updateKey -Name 'ActiveHoursStart' -Value 6 -Type DWord
     Set-ItemProperty -Path $updateKey -Name 'ActiveHoursEnd' -Value 23 -Type DWord
-    Write-LabLog 'Aktive Nutzungszeit 06-23 Uhr gesetzt, keine Update-Neustarts in dieser Zeit.'
+    Write-LabLog 'Active hours 06-23 set, no update restarts during that time.'
 
-    # Ohne diesen Schalter bietet Office bei der Anmeldung "Allow my organization to manage my device" an
-    # und der Lab-Client landet im Entra ID (ggf. Intune) der Firma.
+    # Without this switch Office offers "Allow my organization to manage my device" at sign-in
+    # and the lab client ends up in the company's Entra ID (and possibly Intune).
     $workplaceJoinKey = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WorkplaceJoin'
     New-Item -Path $workplaceJoinKey -Force | Out-Null
     Set-ItemProperty -Path $workplaceJoinKey -Name 'BlockAADWorkplaceJoin' -Value 1 -Type DWord
-    Write-LabLog 'Entra-Registrierung des Clients (Workplace Join) blockiert.'
+    Write-LabLog 'Entra registration of the client (workplace join) blocked.'
 }
 
 function Invoke-LanguageInstall {
-    # Eigener Prozess mit Zeitlimit: Install-Language laedt aus dem Store und kann bei Stoerungen haengen.
+    # Own process with a time limit: Install-Language downloads from the Store and can hang on disruptions.
     param([Parameter(Mandatory)][string] $Language, [int] $TimeoutMinutes = 35)
     $job = Start-Job -ScriptBlock {
         Install-Language -Language $using:Language -CopyToSettings -ErrorAction Stop | Out-Null
@@ -380,11 +380,11 @@ function Invoke-LanguageInstall {
     try {
         if (-not (Wait-Job -Job $job -Timeout ($TimeoutMinutes * 60))) {
             Stop-Job -Job $job
-            throw "Install-Language $Language nach $TimeoutMinutes Minuten abgebrochen."
+            throw "Install-Language $Language aborted after $TimeoutMinutes minutes."
         }
         Receive-Job -Job $job -ErrorAction Stop | Out-Null
         if ($job.State -ne 'Completed') {
-            throw "Install-Language $Language endete mit Status $($job.State)."
+            throw "Install-Language $Language ended with state $($job.State)."
         }
     }
     finally {
@@ -398,23 +398,23 @@ function Initialize-ClientLanguage {
         $pack = $ClientLanguage.LanguagePack
         try {
             if ((Get-InstalledLanguage -Language $pack -ErrorAction SilentlyContinue)) {
-                Write-LabLog "Sprachpaket $pack bereits installiert."
+                Write-LabLog "Language pack $pack already installed."
             }
             else {
-                Write-LabLog "Installiere Sprachpaket $pack (dauert einige Minuten)."
+                Write-LabLog "Installing language pack $pack (takes a few minutes)."
                 Invoke-WithRetry -Activity "Install-Language $pack" -Attempts 2 -DelaySeconds 60 -ScriptBlock {
                     Invoke-LanguageInstall -Language $pack
                 }
             }
             Set-SystemPreferredUILanguage -Language $pack
-            Write-LabLog "Anzeigesprache $pack gesetzt, aktiv nach dem Neustart beim Domaenenbeitritt."
+            Write-LabLog "Display language $pack set, active after the restart at the domain join."
         }
         catch {
-            Write-LabLog "WARNING: Sprachpaket $pack nicht installiert, Oberflaeche bleibt Englisch: $($_.Exception.Message)"
+            Write-LabLog "WARNING: language pack $pack not installed, the user interface stays English: $($_.Exception.Message)"
         }
     }
     else {
-        Write-LabLog 'Kein Sprachpaket noetig, die Oberflaeche bleibt Englisch (Image).'
+        Write-LabLog 'No language pack needed, the user interface stays English (image).'
     }
 
     Set-WinSystemLocale -SystemLocale $ClientLanguage.Culture
@@ -427,12 +427,12 @@ function Initialize-ClientLanguage {
     if (Get-Command -Name Copy-UserInternationalSettingsToSystem -ErrorAction SilentlyContinue) {
         Copy-UserInternationalSettingsToSystem -WelcomeScreen $true -NewUser $true
     }
-    Write-LabLog "Regionaleinstellungen $($ClientLanguage.Culture) gesetzt (Tastatur $($ClientLanguage.InputMethod))."
+    Write-LabLog "Regional settings $($ClientLanguage.Culture) set (keyboard $($ClientLanguage.InputMethod))."
 }
 
 function Install-OfficeApp {
     if (Test-Path -Path $OutlookExe) {
-        Write-LabLog "Microsoft 365 Apps bereits installiert ($OutlookExe)."
+        Write-LabLog "Microsoft 365 Apps already installed ($OutlookExe)."
         return
     }
 
@@ -444,13 +444,13 @@ function Install-OfficeApp {
         $hash = (Get-FileHash -Path $odtExe -Algorithm SHA256).Hash
         if ($hash -ne $OfficeDeploymentTool.Sha256) {
             Remove-Item -Path $odtExe -Force
-            throw "SHA256 des Office Deployment Tool passt nicht (erwartet $($OfficeDeploymentTool.Sha256), erhalten $hash)."
+            throw "SHA256 of the Office Deployment Tool does not match (expected $($OfficeDeploymentTool.Sha256), got $hash)."
         }
 
         New-Item -Path $OdtDir -ItemType Directory -Force | Out-Null
         $extract = Start-Process -FilePath $odtExe -ArgumentList '/quiet', "/extract:`"$OdtDir`"" -Wait -PassThru
         if ($extract.ExitCode -ne 0) {
-            throw "Entpacken des Office Deployment Tool mit Exit-Code $($extract.ExitCode) beendet."
+            throw "Extracting the Office Deployment Tool ended with exit code $($extract.ExitCode)."
         }
 
         $configuration = @(
@@ -476,34 +476,34 @@ function Install-OfficeApp {
         $configFile = Join-Path $OdtDir 'LabConfiguration.xml'
         Set-Content -Path $configFile -Value $configuration -Encoding UTF8
 
-        Write-LabLog "Installiere Microsoft 365 Apps ($OfficeProductId, $($ClientLanguage.Office), Monthly Enterprise Channel)."
-        # Hoechstens 60 Minuten; ein schnell gescheitertes Setup (z. B. Download vom CDN) wird einmal wiederholt.
+        Write-LabLog "Installing Microsoft 365 Apps ($OfficeProductId, $($ClientLanguage.Office), Monthly Enterprise Channel)."
+        # At most 60 minutes; a setup that fails quickly (e.g. download from the CDN) is repeated once.
         $deadline = (Get-Date).AddMinutes(60)
         for ($attempt = 1; ; $attempt++) {
             $setup = Start-Process -FilePath (Join-Path $OdtDir 'setup.exe') -ArgumentList '/configure', "`"$configFile`"" -PassThru
             $null = $setup.Handle
             $remaining = [int][Math]::Max(0, ($deadline - (Get-Date)).TotalMilliseconds)
             if (-not $setup.WaitForExit($remaining)) {
-                throw 'Office-Setup nach 60 Minuten nicht beendet. Details: C:\Windows\Temp\*.log'
+                throw 'Office setup not finished after 60 minutes. Details: C:\Windows\Temp\*.log'
             }
             if ($setup.ExitCode -eq 0 -and (Test-Path -Path $OutlookExe)) { break }
             if ($attempt -ge 2 -or (Get-Date) -gt $deadline.AddMinutes(-20)) {
-                throw "Office-Setup mit Exit-Code $($setup.ExitCode) beendet, Outlook nicht gefunden. Details: C:\Windows\Temp\*.log"
+                throw "Office setup ended with exit code $($setup.ExitCode), Outlook not found. Details: C:\Windows\Temp\*.log"
             }
-            Write-LabLog "Office-Setup mit Exit-Code $($setup.ExitCode) beendet, zweiter Versuch in 2 Minuten."
+            Write-LabLog "Office setup ended with exit code $($setup.ExitCode), second attempt in 2 minutes."
             Start-Sleep -Seconds 120
         }
         Remove-Item -Path (Join-Path $LabRoot 'office-failed.txt') -Force -ErrorAction SilentlyContinue
-        Write-LabLog 'Microsoft 365 Apps installiert.'
+        Write-LabLog 'Microsoft 365 Apps installed.'
     }
     catch {
-        Write-LabLog "WARNING: Microsoft 365 Apps nicht installiert: $($_.Exception.Message)"
+        Write-LabLog "WARNING: Microsoft 365 Apps not installed: $($_.Exception.Message)"
         Set-Content -Path (Join-Path $LabRoot 'office-failed.txt') -Value $_.Exception.Message -Encoding ASCII
     }
 }
 
 function Save-VerifiedDownload {
-    # Laedt eine Datei und prueft den Hash. Bei Abweichung wird die Datei geloescht und abgebrochen.
+    # Downloads a file and checks the hash. On mismatch the file is deleted and the run stops.
     param(
         [Parameter(Mandatory)][string] $Url,
         [Parameter(Mandatory)][string] $Hash,
@@ -519,7 +519,7 @@ function Save-VerifiedDownload {
     $actual = (Get-FileHash -Path $target -Algorithm $Algorithm).Hash
     if ($actual -ne $Hash) {
         Remove-Item -Path $target -Force -ErrorAction SilentlyContinue
-        throw "$Algorithm von $(Split-Path -Path $Url -Leaf) passt nicht (erwartet $Hash, erhalten $actual)."
+        throw "$Algorithm of $(Split-Path -Path $Url -Leaf) does not match (expected $Hash, got $actual)."
     }
     return $target
 }
@@ -529,47 +529,47 @@ function Install-Msi {
     $msiLog = Join-Path $LogDir ('{0}-msi.log' -f $Name)
     $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList "/i `"$Path`" $Arguments /l*v `"$msiLog`"" -Wait -PassThru
     if ($process.ExitCode -notin 0, 1638, 3010) {
-        throw "Installation von $Name mit Exit-Code $($process.ExitCode) beendet, Details: $msiLog"
+        throw "Installation of $Name ended with exit code $($process.ExitCode), details: $msiLog"
     }
-    Write-LabLog "$Name installiert (Exit-Code $($process.ExitCode))."
+    Write-LabLog "$Name installed (exit code $($process.ExitCode))."
 }
 
 function Install-DotNetDesktopRuntime {
     $runtimeDir = Join-Path $env:ProgramFiles ('dotnet\shared\Microsoft.WindowsDesktop.App\{0}' -f $DotNetDesktopRuntime.Version)
     if (Test-Path -Path $runtimeDir) {
-        Write-LabLog ".NET Desktop Runtime $($DotNetDesktopRuntime.Version) bereits installiert."
+        Write-LabLog ".NET Desktop Runtime $($DotNetDesktopRuntime.Version) already installed."
         return
     }
     $installer = Save-VerifiedDownload -Url $DotNetDesktopRuntime.Url -Hash $DotNetDesktopRuntime.Sha512 -Algorithm SHA512
     $runtimeLog = Join-Path $LogDir 'dotnet-desktop-runtime.log'
     $process = Start-Process -FilePath $installer -ArgumentList '/install', '/quiet', '/norestart', '/log', "`"$runtimeLog`"" -Wait -PassThru
     if ($process.ExitCode -notin 0, 1638, 3010) {
-        throw ".NET Desktop Runtime mit Exit-Code $($process.ExitCode) beendet, Details: $runtimeLog"
+        throw ".NET Desktop Runtime ended with exit code $($process.ExitCode), details: $runtimeLog"
     }
-    Write-LabLog ".NET Desktop Runtime $($DotNetDesktopRuntime.Version) installiert (Exit-Code $($process.ExitCode))."
+    Write-LabLog ".NET Desktop Runtime $($DotNetDesktopRuntime.Version) installed (exit code $($process.ExitCode))."
 }
 
 function Initialize-RdmPolicy {
-    # Kein Onboarding-Assistent, keine Update-, Feedback- und Konto-Hinweise: Lab-Benutzer haben keine Adminrechte,
-    # die RDM-Version pflegt das Repository ($RdmInstaller).
+    # No onboarding assistant, no update, feedback and account notices: lab users have no admin rights,
+    # the repository maintains the RDM version ($RdmInstaller).
     New-Item -Path $RdmPolicyKey -Force | Out-Null
     foreach ($name in 'DisableOnboarding', 'HideWhatsNewPage', 'DisableQuickStart', 'DisableFeedbackPrompts', 'DisableAnalytics', 'DisableOnlineAccount', 'DisableUpdate') {
         Set-ItemProperty -Path $RdmPolicyKey -Name $name -Value 1 -Type DWord
     }
-    # 4 = Updates nur manuell suchen
+    # 4 = check for updates manually only
     Set-ItemProperty -Path $RdmPolicyKey -Name 'EnforceAutoUpdateFrequency' -Value 4 -Type DWord
-    Write-LabLog "RDM-Richtlinien unter $RdmPolicyKey gesetzt."
+    Write-LabLog "RDM policies set under $RdmPolicyKey."
 }
 
 function Install-PowerShell7 {
     if (Test-Path -Path $PwshExe) {
-        Write-LabLog "PowerShell 7 bereits vorhanden: $PwshExe"
+        Write-LabLog "PowerShell 7 already present: $PwshExe"
         return
     }
     $msi = Save-VerifiedDownload -Url $PowerShell7.Url -Hash $PowerShell7.Sha256
     Install-Msi -Path $msi -Arguments $PowerShell7.Arguments -Name 'PowerShell7'
     if (-not (Test-Path -Path $PwshExe)) {
-        throw "PowerShell 7 nach der Installation nicht gefunden ($PwshExe)."
+        throw "PowerShell 7 not found after the installation ($PwshExe)."
     }
 }
 
@@ -580,12 +580,12 @@ function Install-RdmModule {
     Invoke-WithRetry -Activity "Install-PSResource $($RdmModule.Name)" -ScriptBlock {
         Invoke-NativeCommand -FilePath $PwshExe -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', $command) | Out-Null
     }
-    Write-LabLog "Modul $($RdmModule.Name) $($RdmModule.Version) fuer alle Benutzer installiert."
+    Write-LabLog "Module $($RdmModule.Name) $($RdmModule.Version) installed for all users."
 }
 
 function Install-RemoteDesktopManager {
     if ($RemoteDesktopManager -eq 'Skip') {
-        Write-LabLog 'Remote Desktop Manager per Parameter abgewaehlt.'
+        Write-LabLog 'Remote Desktop Manager deselected by parameter.'
         return
     }
     $marker = Join-Path $LabRoot 'rdm-failed.txt'
@@ -593,14 +593,14 @@ function Install-RemoteDesktopManager {
         Install-DotNetDesktopRuntime
         $installed = (Test-Path -Path $RdmExe) -and (Get-Item -Path $RdmExe).VersionInfo.ProductVersion -like "$($RdmInstaller.Version)*"
         if ($installed) {
-            Write-LabLog "Remote Desktop Manager $($RdmInstaller.Version) bereits installiert."
+            Write-LabLog "Remote Desktop Manager $($RdmInstaller.Version) already installed."
         }
         else {
-            Write-LabLog "Installiere Remote Desktop Manager $($RdmInstaller.Version)."
+            Write-LabLog "Installing Remote Desktop Manager $($RdmInstaller.Version)."
             $msi = Save-VerifiedDownload -Url $RdmInstaller.Url -Hash $RdmInstaller.Sha256
             Install-Msi -Path $msi -Arguments '/qn /norestart INSTALLMODE=Complete' -Name 'RemoteDesktopManager'
         }
-        # Das MSI legt nur eine Verknuepfung im Startmenue an.
+        # The MSI creates only a shortcut in the Start menu.
         $startMenuLink = Get-ChildItem -Path (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs') -Recurse -Filter 'Remote Desktop Manager*.lnk' | Select-Object -First 1
         if ($startMenuLink) {
             Copy-Item -Path $startMenuLink.FullName -Destination (Join-Path $env:PUBLIC 'Desktop\Remote Desktop Manager.lnk') -Force
@@ -611,21 +611,21 @@ function Install-RemoteDesktopManager {
         Remove-Item -Path $marker -Force -ErrorAction SilentlyContinue
     }
     catch {
-        Write-LabLog "WARNING: Remote Desktop Manager nicht vollstaendig installiert: $($_.Exception.Message)"
+        Write-LabLog "WARNING: Remote Desktop Manager not completely installed: $($_.Exception.Message)"
         Set-Content -Path $marker -Value $_.Exception.Message -Encoding ASCII
     }
 }
 
 function Initialize-VSCodePolicy {
-    # Das systemweite VS Code kann sich ohne Adminrechte nicht aktualisieren, das uebernimmt der Update-Task.
+    # The system-wide VS Code cannot update itself without admin rights, the update task does that.
     $key = 'HKLM:\SOFTWARE\Policies\Microsoft\VSCode'
     New-Item -Path $key -Force | Out-Null
     Set-ItemProperty -Path $key -Name 'UpdateMode' -Value 'none' -Type String
-    Write-LabLog "VS-Code-Richtlinie UpdateMode = none gesetzt, Updates per Task $WinGetUpdateTaskName."
+    Write-LabLog "VS Code policy UpdateMode = none set, updates by task $WinGetUpdateTaskName."
 }
 
 function Invoke-WinGetTool {
-    # Ergebnis: Hashtable Paket-ID -> Status (Ok, Error, InstallError, ...).
+    # Result: hashtable package ID -> status (Ok, Error, InstallError, ...).
     $arguments = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $WinGetToolFile, '-IdFile', $WinGetIdFile, '-ModuleVersion', $WinGetClientVersion)
     $output = (Invoke-NativeCommand -FilePath $PwshExe -ArgumentList $arguments -NoThrow).Output
     $status = @{}
@@ -645,21 +645,21 @@ function Invoke-WinGetTool {
 function Register-WinGetUpdateTask {
     $logFile = Join-Path $LogDir 'Update-WinGetTool.log'
     $action = New-ScheduledTaskAction -Execute $PwshExe -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$WinGetToolFile`" -IdFile `"$WinGetIdFile`" -ModuleVersion $WinGetClientVersion -Update -LogFile `"$logFile`""
-    # Beim Start vor den ersten Anmeldungen und mittags; StartWhenAvailable holt Laeufe nach, die der
-    # Auto-Shutdown verpasst hat.
+    # At startup before the first sign-ins and at noon; StartWhenAvailable catches up runs that the
+    # auto-shutdown missed.
     $startup = New-ScheduledTaskTrigger -AtStartup
     $startup.Delay = 'PT5M'
     $daily = New-ScheduledTaskTrigger -Daily -At '12:00'
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 1) -StartWhenAvailable
     Register-ScheduledTask -TaskName $WinGetUpdateTaskName -Action $action -Trigger $startup, $daily -Principal $principal -Settings $settings -Force | Out-Null
-    Write-LabLog "Task $WinGetUpdateTaskName registriert (beim Start und taeglich 12:00, Log $logFile)."
+    Write-LabLog "Task $WinGetUpdateTaskName registered (at startup and daily at 12:00, log $logFile)."
 }
 
 function Install-WinGetTool {
     $ids = @($WingetPackages.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     if (-not $ids) {
-        Write-LabLog 'Keine winget-Pakete angegeben.'
+        Write-LabLog 'No winget packages given.'
         return
     }
     $marker = Join-Path $LabRoot 'winget-failed.txt'
@@ -670,17 +670,17 @@ function Install-WinGetTool {
         Set-Content -Path $WinGetToolFile -Value $WinGetHelperScript -Encoding ASCII
         Set-Content -Path $WinGetIdFile -Value $ids -Encoding ASCII
         if ($ids -contains 'Microsoft.VisualStudioCode') { Initialize-VSCodePolicy }
-        Write-LabLog "Installiere per winget: $($ids -join ', ')."
+        Write-LabLog "Installing with winget: $($ids -join ', ')."
         $status = Invoke-WinGetTool
         Set-Content -Path (Join-Path $LabRoot 'winget-result.txt') -Value @($ids | ForEach-Object { '{0}|{1}' -f $_, $status[$_] }) -Encoding ASCII
-        # Auch bei Fehlern: Der Task installiert fehlende Pakete beim naechsten Lauf nach.
+        # Also on errors: the task installs missing packages in the next run.
         Register-WinGetUpdateTask
         $failed = @($ids | Where-Object { $status[$_] -ne 'Ok' })
-        if ($failed) { throw "nicht installiert: $($failed -join ', ')" }
+        if ($failed) { throw "not installed: $($failed -join ', ')" }
         Remove-Item -Path $marker -Force -ErrorAction SilentlyContinue
     }
     catch {
-        Write-LabLog "WARNING: winget-Pakete nicht vollstaendig installiert: $($_.Exception.Message)"
+        Write-LabLog "WARNING: winget packages not completely installed: $($_.Exception.Message)"
         Set-Content -Path $marker -Value $_.Exception.Message -Encoding ASCII
     }
 }
@@ -701,42 +701,42 @@ function Wait-DomainJoin {
     $deadline = (Get-Date).AddMinutes(30)
     while ($true) {
         $computerSystem = Get-CimInstance -ClassName Win32_ComputerSystem
-        # Der Beitritt ist erst nach dem Neustart der Extension abgeschlossen.
+        # The join is complete only after the restart of the extension.
         $joinPending = Test-Path -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\JoinDomain'
         $secureChannel = $false
         if ($computerSystem.PartOfDomain -and -not $joinPending) {
             try { $secureChannel = Test-ComputerSecureChannel } catch { $secureChannel = $false }
         }
         if ($secureChannel) {
-            Write-LabLog "Domaenenbeitritt zu $($computerSystem.Domain) abgeschlossen, Secure Channel ok."
+            Write-LabLog "Domain join to $($computerSystem.Domain) finished, secure channel ok."
             return
         }
         if ((Get-Date) -gt $deadline) {
-            throw 'Domaenenbeitritt nach 30 Minuten nicht abgeschlossen.'
+            throw 'Domain join not finished after 30 minutes.'
         }
-        Write-LabLog "Warte auf Domaenenbeitritt (Teil der Domain: $($computerSystem.PartOfDomain), Neustart ausstehend: $joinPending)."
+        Write-LabLog "Waiting for the domain join (part of domain: $($computerSystem.PartOfDomain), restart pending: $joinPending)."
         Start-Sleep -Seconds 20
     }
 }
 
 function Add-DomainUsersToRemoteDesktop {
-    # Gruppennamen sind sprachabhaengig (Remotedesktopbenutzer, Domain Users), SIDs nicht.
-    # Beide Schritte fragen einen DC; kurz nach dem Beitritt oder waehrend eines DC-Neustarts wiederholen.
-    $domainSid = Invoke-WithRetry -Activity 'Domaenen-SID ermitteln' -Attempts 10 -DelaySeconds 30 -ScriptBlock {
+    # Group names depend on the language (Remotedesktopbenutzer, Domain Users), SIDs do not.
+    # Both steps ask a DC; repeat shortly after the join or during a DC restart.
+    $domainSid = Invoke-WithRetry -Activity 'Determine domain SID' -Attempts 10 -DelaySeconds 30 -ScriptBlock {
         $computerAccount = New-Object -TypeName System.Security.Principal.NTAccount -ArgumentList "$NetbiosName\$env:COMPUTERNAME`$"
         $computerAccount.Translate([System.Security.Principal.SecurityIdentifier]).AccountDomainSid
     }
     $domainUsersSid = '{0}-513' -f $domainSid.Value
     $group = Get-LocalGroup -SID 'S-1-5-32-555'
 
-    Invoke-WithRetry -Activity "Domaenen-Benutzer in $($group.Name)" -Attempts 5 -DelaySeconds 30 -ScriptBlock {
+    Invoke-WithRetry -Activity "Domain Users in $($group.Name)" -Attempts 5 -DelaySeconds 30 -ScriptBlock {
         $members = @(Get-LocalGroupMember -Group $group -ErrorAction SilentlyContinue | ForEach-Object { $_.SID.Value })
         if ($members -contains $domainUsersSid) {
-            Write-LabLog "Domaenen-Benutzer sind Mitglied von $($group.Name)."
+            Write-LabLog "Domain Users are a member of $($group.Name)."
             return
         }
         Add-LocalGroupMember -Group $group -Member $domainUsersSid
-        Write-LabLog "Domaenen-Benutzer ($domainUsersSid) zu $($group.Name) hinzugefuegt."
+        Write-LabLog "Domain Users ($domainUsersSid) added to $($group.Name)."
     }
 }
 
@@ -746,20 +746,20 @@ function ConvertFrom-Base64String {
 }
 
 function Get-LabServerList {
-    # Reihenfolge wie in der Lab-Info: DCs, Exchange, Fileserver.
+    # Order as in the Lab-Info: DCs, Exchange, file server.
     @($DcComputerName, $SecondDcComputerName, $ExchangeComputerName, $FileServerComputerName) | Where-Object { $_ }
 }
 
 function Get-ExchangeWebEntry {
-    # OWA und ECP ueber den oeffentlichen Namen (passt zum Zertifikat), fuer RDM, Lab-Info und Desktop.
+    # OWA and ECP by the public name (matches the certificate), for RDM, Lab-Info and desktop.
     foreach ($app in 'owa', 'ecp') {
         [pscustomobject]@{ Name = $app.ToUpperInvariant(); Url = 'https://mail.{0}/{1}' -f $PublicDomainName, $app }
     }
 }
 
 function Initialize-RdmDataAcl {
-    # Ordner: Benutzer lesen nur (das Registrierungsskript liegt hier). Die XML-Datei braucht Aendern: RDM schreibt
-    # sie beim Laden jedes Benutzers neu (ChangeMasterKey), auch wenn sich der Inhalt nicht aendert.
+    # Folder: users only read (the registration script is here). The XML file needs modify: RDM writes
+    # it anew when loading each user (ChangeMasterKey), even if the content does not change.
     Initialize-ReadOnlyFolderAcl -Path $RdmDataDir
 
     $fileAcl = Get-Acl -Path $RdmWorkspaceFile
@@ -770,16 +770,16 @@ function Initialize-RdmDataAcl {
 }
 
 function Publish-RemoteConnection {
-    # Ergebnis: Namen der Eintraege im RDM (Server, dann OWA/ECP), leer = nicht eingerichtet. Fehler sind nicht
-    # fatal (Komfortfunktion).
+    # Result: names of the entries in RDM (servers, then OWA/ECP), empty = not set up. Errors are not
+    # fatal (convenience feature).
     $moduleDir = Join-Path $env:ProgramFiles ('PowerShell\Modules\{0}\{1}' -f $RdmModule.Name, $RdmModule.Version)
     if (-not ((Test-Path -Path $RdmExe) -and (Test-Path -Path $PwshExe) -and (Test-Path -Path $moduleDir))) {
-        Write-LabLog 'Remote Desktop Manager nicht installiert (abgewaehlt oder Fehler in Phase Prepare), keine Verbindungen.'
+        Write-LabLog 'Remote Desktop Manager not installed (deselected or error in phase Prepare), no connections.'
         return @()
     }
     try {
         New-Item -Path $RdmDataDir -ItemType Directory -Force | Out-Null
-        # SYSTEM ist kein echter RDM-Benutzer: eigene Konfiguration bei jedem Lauf neu, keine doppelten Arbeitsbereiche.
+        # SYSTEM is not a real RDM user: own configuration anew on every run, no duplicate workspaces.
         $systemConfig = Join-Path $env:SystemRoot 'System32\config\systemprofile\AppData\Local\Devolutions\RemoteDesktopManager'
         Remove-Item -Path $systemConfig -Recurse -Force -ErrorAction SilentlyContinue
 
@@ -803,29 +803,29 @@ function Publish-RemoteConnection {
         }
         $created = @($output | Where-Object { $_ -like 'ENTRIES|*' })
         if ($exitCode -ne 0 -or -not $created) {
-            throw "Anlegen der Verbindungen fehlgeschlagen (Exit-Code $exitCode): $($output -join ' ')"
+            throw "Creating the connections failed (exit code $exitCode): $($output -join ' ')"
         }
         $entryNames = $created[0].Substring(8).Split(',')
-        Write-LabLog "RDM-Datenquelle $RdmWorkspaceFile angelegt: $($entryNames -join ', ')"
+        Write-LabLog "RDM data source $RdmWorkspaceFile created: $($entryNames -join ', ')"
         foreach ($line in $output | Where-Object { $_ -like 'WEBERROR|*' }) {
-            Write-LabLog "WARNING: RDM-Web-Eintrag nicht angelegt: $($line.Substring(9))"
+            Write-LabLog "WARNING: RDM web entry not created: $($line.Substring(9))"
         }
 
         $registerScript = Join-Path $RdmDataDir 'Register-LabWorkspace.ps1'
         Set-Content -Path $registerScript -Value $RdmRegisterWorkspaceScript -Encoding ASCII
         Initialize-RdmDataAcl
 
-        # Active Setup: Explorer startet StubPath bei der naechsten Anmeldung jedes Benutzers einmal.
+        # Active Setup: Explorer starts StubPath once at the next sign-in of every user.
         New-Item -Path $RdmActiveSetupKey -Force | Out-Null
         Set-ItemProperty -Path $RdmActiveSetupKey -Name '(default)' -Value 'TraineeLab Remote Desktop Manager'
         Set-ItemProperty -Path $RdmActiveSetupKey -Name 'StubPath' -Value ('"{0}" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{1}"' -f $PwshExe, $registerScript)
         Set-ItemProperty -Path $RdmActiveSetupKey -Name 'Version' -Value '1,0,0,0'
         Set-ItemProperty -Path $RdmActiveSetupKey -Name 'IsInstalled' -Value 1 -Type DWord
-        Write-LabLog 'Active Setup bindet den Arbeitsbereich Lab-Server bei der ersten Anmeldung jedes Benutzers ein.'
+        Write-LabLog 'Active Setup adds the workspace Lab-Server at the first sign-in of every user.'
         return @($servers.Name) + @($web.Name | Where-Object { $entryNames -contains $_ })
     }
     catch {
-        Write-LabLog "WARNING: Verbindungen im Remote Desktop Manager nicht eingerichtet: $($_.Exception.Message)"
+        Write-LabLog "WARNING: connections in Remote Desktop Manager not set up: $($_.Exception.Message)"
         return @()
     }
 }
@@ -918,13 +918,13 @@ function Publish-ClientDesktop {
     )
     Write-Utf8File -Path (Join-Path $desktop 'Lab-Info.txt') -Content ($lines -join "`r`n")
     Set-Content -Path (Join-Path $desktop 'OWA.url') -Value "[InternetShortcut]`r`nURL=$owaUrl" -Encoding ASCII
-    Write-LabLog "Lab-Info und OWA-Verknuepfung auf $desktop abgelegt."
+    Write-LabLog "Lab-Info and OWA shortcut stored on $desktop."
 }
 
 function Invoke-CompletePhase {
     foreach ($name in 'DomainName', 'NetbiosName', 'PublicDomainName', 'AdminUser', 'AdminPasswordB64', 'DcComputerName', 'ExchangeComputerName') {
         if (-not (Get-Variable -Name $name -ValueOnly)) {
-            throw "Parameter $name fehlt (Phase Complete)."
+            throw "Parameter $name missing (phase Complete)."
         }
     }
     Wait-DomainJoin
@@ -941,7 +941,7 @@ try {
         'Prepare' { Invoke-PreparePhase }
         'Complete' { Invoke-CompletePhase }
     }
-    Write-LabLog 'Ende ohne Fehler.'
+    Write-LabLog 'Finished without errors.'
     exit 0
 }
 catch {

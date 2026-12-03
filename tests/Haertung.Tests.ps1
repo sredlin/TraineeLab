@@ -307,7 +307,7 @@ Describe 'Invoke-NativeCommand in <Name>' -ForEach $nativeScripts {
     It 'wirft bei unerwartetem Exit-Code und akzeptiert erlaubte Exit-Codes' {
         $ErrorActionPreference = 'Stop'
         $command = Get-NativeTestCommand -ExitCode 5
-        { Invoke-NativeCommand -FilePath $command.FilePath -ArgumentList $command.ArgumentList } | Should -Throw '*Exit-Code 5*'
+        { Invoke-NativeCommand -FilePath $command.FilePath -ArgumentList $command.ArgumentList } | Should -Throw '*exit code 5*'
         (Invoke-NativeCommand -FilePath $command.FilePath -ArgumentList $command.ArgumentList -SuccessExitCodes 0, 5).ExitCode | Should -Be 5
     }
 
@@ -330,7 +330,7 @@ Describe 'Invoke-IcaclsCommand (Fileserver)' -Skip:(-not $isWindowsHost) {
         $ErrorActionPreference = 'Stop'
         $log.Clear()
         { Invoke-IcaclsCommand -Arguments @($TestDrive, '/grant', '*S-1-5-21-1-2-3-99999:(R)') } | Should -Throw '*1332*'
-        @($log | Where-Object { $_ -like 'SID noch nicht aufloesbar*' }).Count | Should -Be 19
+        @($log | Where-Object { $_ -like 'SID not resolvable yet*' }).Count | Should -Be 19
     }
 
     It 'nimmt Dateifehler mit -AllowFileErrors hin und wirft ohne' {
@@ -346,7 +346,7 @@ Describe 'Invoke-IcaclsCommand (Fileserver)' -Skip:(-not $isWindowsHost) {
         $log.Clear()
         $missing = Join-Path $TestDrive 'fehlt-auch'
         { Invoke-IcaclsCommand -Arguments @($missing, '/setowner', '*S-1-5-18', '/C') -AllowFileErrors } | Should -Not -Throw
-        @($log | Where-Object { $_ -like '*1 Datei(en) nicht bearbeitet*' }).Count | Should -Be 1
+        @($log | Where-Object { $_ -like '*1 file(s) not processed*' }).Count | Should -Be 1
     }
 }
 

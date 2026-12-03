@@ -1,70 +1,70 @@
 <#
 .SYNOPSIS
-    Erzeugt lebendige Beispieldokumente (Word, Excel, PowerPoint, PDF) fuer den Fileserver des Labs.
+    Generates lifelike sample documents (Word, Excel, PowerPoint, PDF) for the file server of the lab.
 
 .DESCRIPTION
-    Laeuft als Azure Managed Run Command (LocalSystem) auf <K>-FS01, vor dem Domaenenbeitritt.
-    Inhalt: zwoelf Jahre Geschichte der fiktiven Agentur (Mustermann Medien GmbH bzw. Contoso Ltd) nach dem Drehbuch in
-    scripts/data/<Sprache>/corpus (Kundenprojekte mit vollstaendigem Lebenszyklus, Buchhaltung, Personalakten mit
-    fiktiven Personendaten, Bewerbungen, Protokolle, Richtlinien, Firmenereignisse, Corporate Design,
-    Entra-Branding). Der Korpus kommt gzip-gepackt als userData der VM (IMDS); die Dokumente liegen nie im Repo.
+    Runs as Azure Managed Run Command (LocalSystem) on <K>-FS01, before the domain join.
+    Content: twelve years of history of the fictional agency (Mustermann Medien GmbH or Contoso Ltd) following the script in
+    scripts/data/<language>/corpus (customer projects with a complete life cycle, accounting, personnel files with
+    fictional personal data, applications, minutes, policies, company events, corporate design,
+    Entra branding). The corpus comes gzip-packed as userData of the VM (IMDS); the documents are never in the repo.
 
-    Formate ohne Fremdbibliotheken:
-      - DOCX/XLSX/PPTX und Vorlagen (dotx/xltx/potx): OOXML per System.IO.Compression
-      - PDF digital: PDF 1.4 mit Standardschriften (WinAnsi)
-      - PDF-Scan: Seite per GDI+ gerendert (Papier, Lochung, Stempel, Unterschrift), JPEG-Seiten
-      - Entwuerfe, Druckdaten, Moodboards, Praesentations-Exporte als Bildseiten
+    Formats without third-party libraries:
+      - DOCX/XLSX/PPTX and templates (dotx/xltx/potx): OOXML with System.IO.Compression
+      - digital PDF: PDF 1.4 with standard fonts (WinAnsi)
+      - scanned PDF: page rendered with GDI+ (paper, punch holes, stamp, signature), JPEG pages
+      - drafts, print data, mood boards, presentation exports as image pages
 
-    Ablauf: Worker-Prozesse (je vCPU) bauen deterministische Einheiten (Projekt, Monat, Person, Jahr ...),
-    bis 75 % des Ziels erreicht sind. Danach Kopien wie auf echten Servern (Basisordner, "Kopie von",
-    Versionen, Quartalssicherungen) bis zum Ziel, zum Schluss die Ordnerzeitstempel. Vorhandene Dateien
-    werden uebersprungen, der Lauf ist wiederaufnehmbar. Nach TimeBudgetMinutes setzt ein Startup-Task
-    fort, damit das Deployment nicht an Langsamkeit scheitert.
+    Process: worker processes (one per vCPU) build deterministic units (project, month, person, year ...)
+    until 75 % of the target is reached. Then copies as on real servers (home folders, "Copy of",
+    versions, quarterly backups) up to the target, finally the folder timestamps. Existing files
+    are skipped, the run can be resumed. After TimeBudgetMinutes a startup task continues,
+    so that the deployment does not fail because of slowness.
 
-    Das Skript enthaelt bewusst nur ASCII-Zeichen (Windows PowerShell 5.1). Lokaler Test:
-      .\New-SampleDocuments.ps1 -TargetPath C:\Temp\Daten -TargetSizeMB 200 -LabRoot C:\Temp\Lab `
+    The script deliberately contains only ASCII characters (Windows PowerShell 5.1). Local test:
+      .\New-SampleDocuments.ps1 -TargetPath C:\Temp\Data -TargetSizeMB 200 -LabRoot C:\Temp\Lab `
           -CorpusPath .\data\de\corpus -LabUsersPath .\data\de\LabUsers.psd1 -ReferenceDate 2026-11-24 -WorkerCount 1
 #>
 [CmdletBinding()]
 param(
-    # Wurzel der Freigaben, leer = Root aus FileServer.psd1.
+    # Root of the shares, empty = Root from FileServer.psd1.
     [string] $TargetPath = '',
 
     [double] $TargetSizeGB = 60,
 
-    # Anteil an der Groesse des Volumes von TargetPath in Prozent, ueberschreibt TargetSizeGB (Deployment: 90).
+    # Share of the size of the volume of TargetPath in percent, overrides TargetSizeGB (deployment: 90).
     [ValidateRange(0, 95)]
     [int] $TargetPercent = 0,
 
-    # Ueberschreibt TargetPercent und TargetSizeGB (Tests).
+    # Overrides TargetPercent and TargetSizeGB (tests).
     [int] $TargetSizeMB = 0,
 
     [string] $LabRoot = 'C:\ExchangeLab',
 
-    # Leer = userData der VM (IMDS), entpackt nach <LabRoot>\Scripts\corpus. Sonst Ordner mit den Korpus-psd1.
+    # Empty = userData of the VM (IMDS), extracted to <LabRoot>\Scripts\corpus. Otherwise a folder with the corpus psd1 files.
     [string] $CorpusPath = '',
 
-    # Leer = <LabRoot>\Scripts\LabUsers.psd1 (legt Initialize-FileServer.ps1 ab).
+    # Empty = <LabRoot>\Scripts\LabUsers.psd1 (stored by Initialize-FileServer.ps1).
     [string] $LabUsersPath = '',
 
-    # Stichtag yyyy-MM-dd. Leer = gespeicherter Stichtag des ersten Laufs oder heute.
+    # Reference date yyyy-MM-dd. Empty = saved reference date of the first run or today.
     [string] $ReferenceDate = '',
 
     [int] $Seed = 4711,
 
-    # Danach setzt ein Startup-Task im Hintergrund fort. 0 = ohne Begrenzung.
+    # After that a startup task continues in the background. 0 = without limit.
     [int] $TimeBudgetMinutes = 120,
 
-    # 0 = Anzahl der Prozessoren, 1 = alles im eigenen Prozess (Tests).
+    # 0 = number of processors, 1 = everything in the own process (tests).
     [int] $WorkerCount = 0,
 
-    # Intern: Nummer des Worker-Prozesses.
+    # Internal: number of the worker process.
     [int] $Worker = -1,
 
-    # Keine Rastergrafik (System.Drawing fehlt, z. B. CI unter Linux): Scans und Layouts als einfache PDFs.
+    # No raster graphics (System.Drawing missing, e.g. CI on Linux): scans and layouts as simple PDFs.
     [switch] $NoRaster,
 
-    # Intern: Fortsetzung durch den Startup-Task.
+    # Internal: continuation by the startup task.
     [switch] $Continue
 )
 
@@ -81,7 +81,7 @@ $PlanFile = Join-Path $LabRoot 'sample-plan.json'
 $TaskName = 'TraineeLab-SampleDocuments'
 $TempSuffix = '.tmp-sample'
 $DuplicateShare = 0.33
-# Kapazitaet der einfachen Einheitenliste in GB (vorsichtig unter dem Messwert) und freier Mindestanteil des Volumes.
+# Capacity of the simple unit list in GB (cautiously below the measured value) and minimum free share of the volume.
 $UnitCapacityGB = 60
 $MinFreeShare = 0.08
 $ArchiveYears = 6
@@ -92,7 +92,7 @@ $Inv = [Globalization.CultureInfo]::InvariantCulture
 $MidDot = [string][char]0x00B7
 $Bullet = [string][char]0x2022
 
-# Helvetica-Breiten (AFM, 1/1000 em) fuer die Zeichen 32 bis 126. Arial ist metrisch kompatibel.
+# Helvetica widths (AFM, 1/1000 em) for the characters 32 to 126. Arial is metrically compatible.
 $HelveticaWidths = @(278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556,
     556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667,
     556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500,
@@ -104,14 +104,14 @@ $WidthSpecial = @{ 0x80 = 556; 0x84 = 333; 0x85 = 1000; 0x91 = 222; 0x92 = 222; 
 New-Item -Path $LogDir, $ScriptDir, $ProgressDir -ItemType Directory -Force | Out-Null
 $LogFile = if ($Worker -ge 0) { Join-Path $LogDir ('New-SampleDocuments-W{0}.log' -f $Worker) } else { Join-Path $LogDir 'New-SampleDocuments.log' }
 
-#region Grundfunktionen
+#region Basic functions
 
 function Write-LabLog {
     param([Parameter(Mandatory)][string] $Message)
     $tag = if ($Worker -ge 0) { "W$Worker" } else { 'Main' }
     $line = '{0:yyyy-MM-dd HH:mm:ss} [{1}] {2}' -f (Get-Date), $tag, $Message
     Add-Content -Path $LogFile -Value $line
-    # Worker schreiben nur ins eigene Log, sonst landet ihre Ausgabe in der Run-Command-Ausgabe.
+    # Workers write only into their own log, otherwise their output ends up in the Run Command output.
     if ($Worker -lt 0) { Write-Information -MessageData $line -InformationAction Continue }
 }
 
@@ -131,7 +131,7 @@ function ConvertTo-SafeName {
 }
 
 function Get-ShortName {
-    # Erstes Wort eines Firmennamens fuer Dateinamen, z. B. "Nordlicht".
+    # First word of a company name for file names, e.g. "Nordlicht".
     param([Parameter(Mandatory)][string] $Name)
     ConvertTo-SafeName (($Name -split ' ')[0])
 }
@@ -148,7 +148,7 @@ function Get-RandomEntry {
 }
 
 function Get-RandomSubset {
-    # Zufaellige, eindeutige Auswahl in Originalreihenfolge.
+    # Random, unique selection in original order.
     param([Parameter(Mandatory)] $Rng, [Parameter(Mandatory)] $List, [int] $Count)
     if (-not $List -or $List.Count -eq 0 -or $Count -le 0) { return }
     $indexes = @(0..($List.Count - 1) | Sort-Object { $Rng.Next() } | Select-Object -First ([Math]::Min($Count, $List.Count)) | Sort-Object)
@@ -156,7 +156,7 @@ function Get-RandomSubset {
 }
 
 function Format-Money {
-    # Betrag nach Locale.Money ({0} = Betrag im Format N2 der Culture).
+    # Amount by Locale.Money ({0} = amount in format N2 of the culture).
     param([double] $Value)
     $Locale.Money -f $Value.ToString('N2', $Culture)
 }
@@ -172,7 +172,7 @@ function Format-LocalDate {
 }
 
 function Format-PdfNumber {
-    # PDF verlangt den Punkt als Dezimaltrenner, unabhaengig von der Kultur des Servers.
+    # PDF requires the period as decimal separator, independent of the culture of the server.
     param([double] $Value)
     $Value.ToString('0.###', $Inv)
 }
@@ -186,7 +186,7 @@ function Expand-SampleText {
 }
 
 function Get-DocumentDate {
-    # Juengere Jahre kommen haeufiger vor; immer mindestens einen Tag vor dem Stichtag, werktags.
+    # Recent years occur more often; always at least one day before the reference date, on a workday.
     param([Parameter(Mandatory)] $Rng, [int] $MinYears = 0, [int] $MaxYears = $script:MaxYears)
     $weights = @()
     $sum = 0.0
@@ -208,7 +208,7 @@ function Get-DocumentDate {
 }
 
 function Get-AreaPath {
-    # Abgeschlossene Jahre (aelter als ArchiveYears) liegen im Archiv, alles andere in der Abteilung.
+    # Closed years (older than ArchiveYears) are in the archive, everything else in the department.
     param([datetime] $Date, [string] $Current, [string] $ArchiveSub)
     if (($script:Reference.Year - $Date.Year) -gt $ArchiveYears) {
         return '{0}\{1}\{2}' -f $Paths.Archive, $Date.Year, $ArchiveSub
@@ -224,7 +224,7 @@ function Get-WinAnsiCode {
     63
 }
 
-# Tabellen je UTF-16-Zeichen: WinAnsi-Code und Helvetica-Breite (1/1000 em). Spart einen Funktionsaufruf je Zeichen.
+# Tables per UTF-16 character: WinAnsi code and Helvetica width (1/1000 em). Saves a function call per character.
 $WinAnsiOf = New-Object -TypeName 'int[]' -ArgumentList 65536
 $CharUnits = New-Object -TypeName 'int[]' -ArgumentList 65536
 for ($i = 0; $i -lt 65536; $i++) {
@@ -235,7 +235,7 @@ for ($i = 0; $i -lt 65536; $i++) {
 $TextUnitCache = New-Object -TypeName 'System.Collections.Generic.Dictionary[string,int]'
 
 function Get-TextUnit {
-    # Breite eines Textes in 1/1000 em; Woerter werden zwischengespeichert (Gross-/Kleinschreibung zaehlt).
+    # Width of a text in 1/1000 em; words are cached (case matters).
     param([string] $Text)
     $units = 0
     if ($script:TextUnitCache.TryGetValue($Text, [ref] $units)) { return $units }
@@ -251,7 +251,7 @@ function Measure-TextWidth {
 }
 
 function Split-TextLine {
-    # Zeilenumbruch nach Helvetica-Breiten, Woerter bleiben ganz.
+    # Line break by Helvetica widths, words stay whole.
     param([AllowEmptyString()][string] $Text, [double] $Size, [bool] $Bold, [double] $MaxWidth)
     $result = [System.Collections.Generic.List[string]]::new()
     $space = Measure-TextWidth ' ' $Size $Bold
@@ -281,13 +281,13 @@ function Split-TextLine {
 }
 
 #endregion
-#region OOXML gemeinsam (DOCX, XLSX, PPTX)
+#region OOXML shared (DOCX, XLSX, PPTX)
 
-# Wird einmal beim Start geladen (Windows PowerShell 5.1 braucht das Assembly ausdruecklich).
+# Loaded once at the start (Windows PowerShell 5.1 needs the assembly explicitly).
 Add-Type -AssemblyName System.IO.Compression
 
 function ConvertTo-XmlText {
-    # Escaping fuer XML-Textknoten und Attributwerte; entfernt Steuerzeichen, die XML verbietet.
+    # Escaping for XML text nodes and attribute values; removes control characters that XML forbids.
     param([AllowNull()][AllowEmptyString()][string] $Text)
     if (-not $Text) { return '' }
     $clean = $Text -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', ''
@@ -295,13 +295,13 @@ function ConvertTo-XmlText {
 }
 
 function Format-OoxmlDate {
-    # W3CDTF fuer docProps/core.xml; Zeit wird als UTC ausgegeben, damit die Ausgabe deterministisch ist.
+    # W3CDTF for docProps/core.xml; the time is written as UTC, so that the output is deterministic.
     param([datetime] $Date)
     $Date.ToString("yyyy'-'MM'-'dd'T'HH':'mm':'ss'Z'", [Globalization.CultureInfo]::InvariantCulture)
 }
 
 function Add-ZipEntry {
-    # Schreibt einen Teil ins Paket; Strings als UTF-8 ohne BOM. Datum = Aenderungsdatum des Dokuments.
+    # Writes a part into the package; strings as UTF-8 without BOM. Date = modification date of the document.
     param(
         [Parameter(Mandatory)] $Zip,
         [Parameter(Mandatory)][string] $Name,
@@ -318,7 +318,7 @@ function Add-ZipEntry {
 }
 
 function Open-ZipPackage {
-    # Liefert @{ Stream; Zip }; Aufrufer schliesst mit Close-ZipPackage.
+    # Returns @{ Stream; Zip }; the caller closes with Close-ZipPackage.
     param([Parameter(Mandatory)][string] $Path)
     $stream = [IO.File]::Open($Path, [IO.FileMode]::Create, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
     $zip = New-Object -TypeName System.IO.Compression.ZipArchive -ArgumentList $stream, ([IO.Compression.ZipArchiveMode]::Create), $false
@@ -332,7 +332,7 @@ function Close-ZipPackage {
 }
 
 function Get-OoxmlCoreXml {
-    # docProps/core.xml: Titel, Autor, zuletzt geaendert von, Revision, Erstellt/Geaendert.
+    # docProps/core.xml: title, author, last modified by, revision, created/modified.
     param([Parameter(Mandatory)] $Model)
     $lastBy = if ($Model.LastModifiedBy) { $Model.LastModifiedBy } else { $Model.Author }
     $revision = if ($Model.Revision) { [int]$Model.Revision } else { 1 }
@@ -344,7 +344,7 @@ function Get-OoxmlCoreXml {
 }
 
 function Get-OoxmlAppXml {
-    # docProps/app.xml; Application je nach Format ('Microsoft Office Word' / 'Microsoft Excel' / 'Microsoft Office PowerPoint').
+    # docProps/app.xml; Application by format ('Microsoft Office Word' / 'Microsoft Excel' / 'Microsoft Office PowerPoint').
     param([Parameter(Mandatory)] $Model, [Parameter(Mandatory)][string] $Application)
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">' +
@@ -352,7 +352,7 @@ function Get-OoxmlAppXml {
 }
 
 function Get-OoxmlCustomXml {
-    # docProps/custom.xml mit der Eigenschaft Labels.Classification (altes, manuelles Schema); $null wenn keine.
+    # docProps/custom.xml with the property Labels.Classification (old, manual scheme); $null if none.
     param([Parameter(Mandatory)] $Model)
     if (-not $Model.Classification) { return $null }
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -361,7 +361,7 @@ function Get-OoxmlCustomXml {
 }
 
 function Get-OoxmlPackageRelationship {
-    # _rels/.rels: Hauptteil plus core/app und optional custom.
+    # _rels/.rels: main part plus core/app and optionally custom.
     param([Parameter(Mandatory)][string] $MainPart, [bool] $HasCustom = $false)
     $custom = if ($HasCustom) { '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/>' } else { '' }
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -381,29 +381,29 @@ function Get-HexColor {
 #endregion
 #region DOCX (WordprocessingML)
 
-# Schreiber fuer .docx und .dotx nach SPEC-office-writers.md, Abschnitt DOCX.
-# Setzt die Helfer aus 00-ooxml-common.ps1 voraus. Alle Teile entstehen als Strings; die Reihenfolge
-# der Elemente folgt dem Schema (ECMA-376, transitional), damit Word ohne Reparatur oeffnet.
+# Writer for .docx and .dotx according to SPEC-office-writers.md, section DOCX.
+# Requires the helpers from 00-ooxml-common.ps1. All parts are created as strings; the order
+# of the elements follows the schema (ECMA-376, transitional), so that Word opens without repair.
 #
 # Paket:
-#   [Content_Types].xml, _rels/.rels, docProps/core.xml, docProps/app.xml, docProps/custom.xml (Klassifizierung)
+#   [Content_Types].xml, _rels/.rels, docProps/core.xml, docProps/app.xml, docProps/custom.xml (classification)
 #   word/document.xml, word/_rels/document.xml.rels, word/styles.xml, word/settings.xml, word/fontTable.xml
-#   word/header1.xml (+ _rels mit Logo), word/footer1.xml, word/numbering.xml (Aufzaehlung),
-#   word/comments.xml (Kommentare), word/media/imageN.png|jpeg
+#   word/header1.xml (+ _rels with logo), word/footer1.xml, word/numbering.xml (bullets),
+#   word/comments.xml (comments), word/media/imageN.png|jpeg
 #
-# Beziehungen im Hauptteil: rId1 styles, rId2 settings, rId3 fontTable, rId4 header1, rId5 footer1,
-# rId6 numbering, rId7 comments, ab rId10 Bilder. Satzspiegel A4 wie Geschaeftsbrief (DIN 5008):
+# Relationships in the main part: rId1 styles, rId2 settings, rId3 fontTable, rId4 header1, rId5 footer1,
+# rId6 numbering, rId7 comments, from rId10 images. Type area A4 like a business letter (DIN 5008):
 # oben 4,5 cm, unten 3 cm, links 2,5 cm, rechts 2 cm; Textbreite 9354 Twips (16,5 cm).
 
 function Get-DocxColor {
-    # Farbe aus der CI als 'RRGGBB'; Ersatzwert, wenn der Eintrag fehlt.
+    # Color from the CI as 'RRGGBB'; fallback value if the entry is missing.
     param($Ci, [Parameter(Mandatory)][string] $Name, [Parameter(Mandatory)][string] $Default)
     if ($Ci -and $Ci[$Name]) { return (Get-HexColor -Rgb $Ci[$Name]) }
     $Default
 }
 
 function Get-DocxContext {
-    # Arbeitszustand fuer ein Dokument: Farben, Schriften, Satzspiegel, Zaehler, Beziehungen, Medien, Kommentare.
+    # Working state for a document: colors, fonts, type area, counters, relationships, media, comments.
     param([Parameter(Mandatory)] $Model)
     $ci = if ($Model.Ci) { $Model.Ci } else { @{} }
     $font = if ($ci.Font) { [string]$ci.Font } else { 'Calibri' }
@@ -429,7 +429,7 @@ function Get-DocxContext {
 }
 
 function Add-DocxMediaPart {
-    # Legt Bildbytes als media/imageN.<ext> ab und liefert das Ziel relativ zu word/. Format nach Signatur, sonst nach Angabe.
+    # Stores image bytes as media/imageN.<ext> and returns the target relative to word/. Format by signature, otherwise as given.
     param([Parameter(Mandatory)] $Context, [Parameter(Mandatory)][byte[]] $Bytes, [string] $Format = 'png')
     $ext = 'png'
     if ($Bytes.Length -ge 2 -and $Bytes[0] -eq 0xFF -and $Bytes[1] -eq 0xD8) { $ext = 'jpeg' }
@@ -441,7 +441,7 @@ function Add-DocxMediaPart {
 }
 
 function Add-DocxRelationship {
-    # Neue Beziehung des Hauptteils (fortlaufend ab rId10); liefert die Id.
+    # New relationship of the main part (sequential from rId10); returns the Id.
     param([Parameter(Mandatory)] $Context, [Parameter(Mandatory)][string] $Type, [Parameter(Mandatory)][string] $Target)
     $id = 'rId{0}' -f $Context.NextRelId
     $Context.NextRelId = $Context.NextRelId + 1
@@ -450,7 +450,7 @@ function Add-DocxRelationship {
 }
 
 function Get-DocxRelationshipXml {
-    # .rels-Teil aus einer Liste @{ Id; Type (Kurzname); Target }.
+    # .rels part from a list @{ Id; Type (short name); Target }.
     param([Parameter(Mandatory)][AllowEmptyCollection()] $Relationship)
     $sb = [System.Text.StringBuilder]::new(1024)
     [void]$sb.Append('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">')
@@ -462,7 +462,7 @@ function Get-DocxRelationshipXml {
 }
 
 function Get-DocxRunXml {
-    # Text als ein Run; Zeilenumbrueche werden <w:br/>, Tabulatoren <w:tab/>. Leerer Text ergibt ''.
+    # Text as one run; line breaks become <w:br/>, tabs <w:tab/>. Empty text gives ''.
     param([AllowNull()][AllowEmptyString()][string] $Text, [string] $RunProperty = '')
     if (-not $Text) { return '' }
     $rPr = if ($RunProperty) { '<w:rPr>' + $RunProperty + '</w:rPr>' } else { '' }
@@ -487,8 +487,8 @@ function Get-DocxRunXml {
 }
 
 function Get-DocxParagraphXml {
-    # Absatz: Property = inneres pPr in Schema-Reihenfolge, Text als Run, Content = weitere Runs,
-    # Prefix/Suffix = Kommentarmarken am Anfang bzw. Ende.
+    # Paragraph: Property = inner pPr in schema order, Text as run, Content = further runs,
+    # Prefix/Suffix = comment marks at the start or end.
     param(
         [string] $Property = '',
         [AllowNull()][AllowEmptyString()][string] $Text = '',
@@ -502,7 +502,7 @@ function Get-DocxParagraphXml {
 }
 
 function Get-DocxDrawingXml {
-    # Run mit Inline-Grafik (DrawingML, Groesse in EMU); docPr-Id fortlaufend ueber das ganze Dokument.
+    # Run with inline graphic (DrawingML, size in EMU); docPr Id sequential over the whole document.
     param(
         [Parameter(Mandatory)] $Context,
         [Parameter(Mandatory)][string] $RelId,
@@ -522,8 +522,8 @@ function Get-DocxDrawingXml {
 }
 
 function Get-DocxTableXml {
-    # Tabelle ueber die volle Textbreite. Kopfzeile fett auf Ci.Light und wiederholt, BoldLast = letzte Zeile fett
-    # mit Linie darueber, Plain = ohne Rahmen. Kommentarmarken in der ersten bzw. letzten Zelle.
+    # Table over the full text width. Header row bold on Ci.Light and repeated, BoldLast = last row bold
+    # with a line above, Plain = without borders. Comment marks in the first or last cell.
     param([Parameter(Mandatory)] $Block, [Parameter(Mandatory)] $Context, [string] $Prefix = '', [string] $Suffix = '')
     $rows = [System.Collections.Generic.List[object]]::new()
     if ($Block.Header) { $rows.Add(@{ Cells = @($Block.Header); Kind = 'Header' }) }
@@ -531,7 +531,7 @@ function Get-DocxTableXml {
         foreach ($row in $Block.Rows) {
             if ($null -eq $row) { continue }
             $cells = @($row)
-            # Haeufiger PowerShell-Fehler: @(, $a, $b) verpackt die erste Zeile doppelt; dann die innere Liste nehmen.
+            # Common PowerShell mistake: @(, $a, $b) wraps the first row twice; then take the inner list.
             if ($cells.Count -eq 1 -and $cells[0] -is [System.Collections.IList]) { $cells = @($cells[0]) }
             $rows.Add(@{ Cells = $cells; Kind = 'Body' })
         }
@@ -541,7 +541,7 @@ function Get-DocxTableXml {
     foreach ($row in $rows) { if ($row.Cells.Count -gt $cols) { $cols = $row.Cells.Count } }
     if ($cols -eq 0) { return (Get-DocxParagraphXml -Prefix $Prefix -Suffix $Suffix) }
 
-    # Spaltenbreiten aus den Bruchteilen (normiert), Rest in die letzte Spalte; sonst gleich breit.
+    # Column widths from the fractions (normalized), the rest into the last column; otherwise equal width.
     $fractions = @($Block.Widths)
     $useFractions = ($null -ne $Block.Widths) -and ($fractions.Count -eq $cols)
     $sum = 0.0
@@ -560,7 +560,7 @@ function Get-DocxTableXml {
     }
     $widths[$cols - 1] = $Context.Width - $used
 
-    # Ausrichtung je Spalte aus Align (L/R, zusaetzlich C).
+    # Alignment per column from Align (L/R, also C).
     $align = [string]$Block.Align
     $jc = New-Object -TypeName 'string[]' -ArgumentList $cols
     for ($i = 0; $i -lt $cols; $i++) {
@@ -600,7 +600,7 @@ function Get-DocxTableXml {
 }
 
 function Get-DocxImageXml {
-    # Bild zentriert in eigenem Absatz, Breite WidthCm (sonst 96 dpi), begrenzt auf den Satzspiegel; Caption kursiv darunter.
+    # Image centered in its own paragraph, width WidthCm (otherwise 96 dpi), limited to the type area; caption italic below.
     param([Parameter(Mandatory)] $Block, [Parameter(Mandatory)] $Context, [string] $Prefix = '', [string] $Suffix = '')
     $caption = [string]$Block.Caption
     if (-not $Block.Bytes) {
@@ -631,7 +631,7 @@ function Get-DocxImageXml {
 }
 
 function Get-DocxInfoXml {
-    # Informationsblock rechts: Bezeichnung ab 7 cm vor dem rechten Rand, Wert rechtsbuendig am Rand.
+    # Information block on the right: label from 7 cm before the right margin, value right-aligned at the margin.
     # Geordnete Hashtable in ihrer Reihenfolge; einfache Hashtable sortiert (deterministisch).
     param([Parameter(Mandatory)] $Block, [Parameter(Mandatory)] $Context, [string] $Prefix = '', [string] $Suffix = '')
     $entries = [System.Collections.Generic.List[object]]::new()
@@ -664,7 +664,7 @@ function Get-DocxInfoXml {
 }
 
 function Get-DocxBlockXml {
-    # Ein Block des Modells als WordprocessingML; Prefix/Suffix tragen Kommentarmarken in den ersten bzw. letzten Absatz.
+    # One block of the model as WordprocessingML; Prefix/Suffix carry comment marks into the first or last paragraph.
     param([AllowNull()] $Block, [Parameter(Mandatory)] $Context, [string] $Prefix = '', [string] $Suffix = '')
     if ($null -eq $Block) {
         if ($Prefix -or $Suffix) { return (Get-DocxParagraphXml -Prefix $Prefix -Suffix $Suffix) }
@@ -680,7 +680,7 @@ function Get-DocxBlockXml {
         'Space' { return (Get-DocxParagraphXml -Prefix $Prefix -Suffix $Suffix) }
         'Break' { return (Get-DocxParagraphXml -Content '<w:r><w:br w:type="page"/></w:r>' -Prefix $Prefix -Suffix $Suffix) }
         'Address' {
-            # Ein Absatz mit Zeilenumbruechen: kein Abstand zwischen den Zeilen, Abstand danach.
+            # One paragraph with line breaks: no spacing between the lines, spacing after.
             $lines = [System.Collections.Generic.List[string]]::new()
             foreach ($line in @($Block.Lines)) { if ($null -ne $line) { $lines.Add([string]$line) } }
             return (Get-DocxParagraphXml -Property '<w:spacing w:after="480" w:line="240" w:lineRule="auto"/>' -Text ($lines -join "`n") -Prefix $Prefix -Suffix $Suffix)
@@ -699,20 +699,20 @@ function Get-DocxBlockXml {
             return $sb.ToString()
         }
         'Sign' {
-            # Leerraum fuer die Unterschrift, darunter Name und Rolle.
+            # Space for the signature, below it name and role.
             $roleProperty = '<w:color w:val="{0}"/><w:sz w:val="19"/><w:szCs w:val="19"/>' -f $Context.Dark
             return ((Get-DocxParagraphXml -Property '<w:keepNext/><w:keepLines/><w:spacing w:before="1020" w:after="0"/>' -Text ([string]$Block.Name) -Prefix $Prefix) +
                 (Get-DocxParagraphXml -Property '<w:spacing w:after="240"/>' -Text ([string]$Block.Role) -RunProperty $roleProperty -Suffix $Suffix))
         }
     }
-    # Unbekannter Typ: Text oder Zeilen als normaler Absatz, sonst nur die Marken.
+    # Unknown type: text or lines as a normal paragraph, otherwise only the marks.
     $fallback = if ($Block.Text) { [string]$Block.Text } elseif ($Block.Lines) { @($Block.Lines) -join "`n" } else { '' }
     if ($fallback -or $Prefix -or $Suffix) { return (Get-DocxParagraphXml -Text $fallback -Prefix $Prefix -Suffix $Suffix) }
     ''
 }
 
 function Get-DocxDocumentXml {
-    # word/document.xml: Bloecke, Kommentarmarken, Abschnitt mit A4, Raendern, Kopf- und Fusszeile.
+    # word/document.xml: blocks, comment marks, section with A4, margins, header and footer.
     param([Parameter(Mandatory)] $Model, [Parameter(Mandatory)] $Context, [string] $HeaderId = 'rId4', [string] $FooterId = 'rId5')
     $blocks = if ($Model.Blocks) { @($Model.Blocks) } else { @() }
     $count = $blocks.Count
@@ -739,7 +739,7 @@ function Get-DocxDocumentXml {
         if (-not $xml) { continue }
         [void]$sb.Append($xml)
         $empty = $false
-        # Nach einer Tabelle ein schmaler Leerabsatz: trennt Folgetabellen und schliesst das Dokument nie mit einer Tabelle.
+        # After a table a narrow empty paragraph: separates following tables and never ends the document with a table.
         if ($xml.StartsWith('<w:tbl>')) { [void]$sb.Append('<w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>') }
     }
     if ($empty) { [void]$sb.Append('<w:p/>') }
@@ -750,7 +750,7 @@ function Get-DocxDocumentXml {
 }
 
 function Get-DocxHeaderXml {
-    # word/header1.xml: links HeaderLines und Marking (fett, Ci.Primary), rechts das Logo (Hoehe 1,2 cm), darunter Linie in Ci.Primary.
+    # word/header1.xml: HeaderLines and Marking on the left (bold, Ci.Primary), the logo on the right (height 1.2 cm), below a line in Ci.Primary.
     param([Parameter(Mandatory)] $Model, [Parameter(Mandatory)] $Context)
     $ci = $Context.Ci
     $rightWidth = 3402
@@ -795,7 +795,7 @@ function Get-DocxHeaderXml {
 }
 
 function Get-DocxFooterXml {
-    # word/footer1.xml: Marking (fett, Ci.Primary), FooterLines klein und mittig, Seitenzahl; Linie in Ci.Primary darueber.
+    # word/footer1.xml: Marking (bold, Ci.Primary), FooterLines small and centered, page number; a line in Ci.Primary above.
     param([Parameter(Mandatory)] $Model, [Parameter(Mandatory)] $Context)
     $small = '<w:color w:val="595959"/><w:sz w:val="14"/><w:szCs w:val="14"/>'
     $paragraphs = [System.Collections.Generic.List[object]]::new()
@@ -806,7 +806,7 @@ function Get-DocxFooterXml {
     foreach ($line in @($Context.Ci.FooterLines)) {
         if ($line) { $paragraphs.Add(@((Get-DocxRunXml -Text ([string]$line) -RunProperty $small))) }
     }
-    # Seitenzahl nach Labels.Page ("Seite {0} von {1}"): Text vor, zwischen und nach den Feldern.
+    # Page number by Labels.Page ("Seite {0} von {1}"): text before, between and after the fields.
     $pageText = $L.Page -split '\{[01]\}'
     $page = (Get-DocxRunXml -Text $pageText[0] -RunProperty $small) +
         ('<w:fldSimple w:instr=" PAGE "><w:r><w:rPr>{0}</w:rPr><w:t>1</w:t></w:r></w:fldSimple>' -f $small) +
@@ -826,8 +826,8 @@ function Get-DocxFooterXml {
 }
 
 function Get-DocxStyleXml {
-    # word/styles.xml: Standard (Ci.Font, 10,5 pt, Locale.Culture), Title, Heading1, Listenabsatz, Beschriftung,
-    # Kopf-/Fusszeile, Kommentar und Tabellenstile (TableNormal ohne Rahmen, TableGrid mit Rahmen).
+    # word/styles.xml: Normal (Ci.Font, 10.5 pt, Locale.Culture), Title, Heading1, list paragraph, caption,
+    # header/footer, comment and table styles (TableNormal without borders, TableGrid with borders).
     param([Parameter(Mandatory)] $Context)
     $font = ConvertTo-XmlText $Context.Font
     $titleFont = ConvertTo-XmlText $Context.TitleFont
@@ -871,7 +871,7 @@ function Get-DocxStyleXml {
 }
 
 function Get-DocxNumberingXml {
-    # word/numbering.xml: eine Aufzaehlung (numId 1) mit drei Ebenen, Aufzaehlungszeichen in Ci.Accent.
+    # word/numbering.xml: one bullet list (numId 1) with three levels, bullet characters in Ci.Accent.
     param([Parameter(Mandatory)] $Context)
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>' +
@@ -882,7 +882,7 @@ function Get-DocxNumberingXml {
 }
 
 function Get-DocxSettingXml {
-    # word/settings.xml: Word-2013-Kompatibilitaet, Sprache, Dezimal- und Listentrennzeichen aus Locale.
+    # word/settings.xml: Word 2013 compatibility, language, decimal and list separators from Locale.
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:zoom w:percent="100"/><w:defaultTabStop w:val="708"/><w:hyphenationZone w:val="425"/><w:characterSpacingControl w:val="doNotCompress"/>' +
     '<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/><w:compatSetting w:name="overrideTableStyleFontSizeAndJustification" w:uri="http://schemas.microsoft.com/office/word" w:val="1"/>' +
@@ -891,7 +891,7 @@ function Get-DocxSettingXml {
 }
 
 function Get-DocxFontTableXml {
-    # word/fontTable.xml mit den CI-Schriften und, bei Aufzaehlungen, den Symbolschriften.
+    # word/fontTable.xml with the CI fonts and, for bullet lists, the symbol fonts.
     param([Parameter(Mandatory)] $Context)
     $sb = [System.Text.StringBuilder]::new(512)
     [void]$sb.Append('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:fonts xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">')
@@ -907,7 +907,7 @@ function Get-DocxFontTableXml {
 }
 
 function Get-DocxCommentXml {
-    # word/comments.xml in der Reihenfolge der Verankerung (Id = Position). Mehrzeiliger Text wird zu Absaetzen.
+    # word/comments.xml in the order of anchoring (Id = position). Multi-line text becomes paragraphs.
     param([Parameter(Mandatory)] $Model, [Parameter(Mandatory)] $Context)
     $sb = [System.Text.StringBuilder]::new(2048)
     [void]$sb.Append('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">')
@@ -932,7 +932,7 @@ function Get-DocxCommentXml {
 }
 
 function Get-DocxContentTypeXml {
-    # [Content_Types].xml: Defaults fuer rels, xml und die verwendeten Bildformate, Overrides fuer alle Teile.
+    # [Content_Types].xml: defaults for rels, xml and the image formats used, overrides for all parts.
     param([Parameter(Mandatory)] $Context, [bool] $Template = $false, [bool] $HasCustom = $false)
     $hasPng = $false
     $hasJpeg = $false
@@ -962,14 +962,14 @@ function Get-DocxContentTypeXml {
 }
 
 function Write-DocxFile {
-    # Schreibt das Modell als Word-Dokument (.docx) bzw. als Vorlage (.dotx, Model.Template = $true).
+    # Writes the model as a Word document (.docx) or as a template (.dotx, Model.Template = $true).
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string] $Path,
         [Parameter(Mandatory)][System.Collections.IDictionary] $Model
     )
     $context = Get-DocxContext -Model $Model
-    # Reihenfolge: Kopfzeile zuerst, damit das Logo image1 und docPr 1 erhaelt.
+    # Order: header first, so that the logo gets image1 and docPr 1.
     $headerXml = Get-DocxHeaderXml -Model $Model -Context $context
     $footerXml = Get-DocxFooterXml -Model $Model -Context $context
     $documentXml = Get-DocxDocumentXml -Model $Model -Context $context -HeaderId 'rId4' -FooterId 'rId5'
@@ -1017,14 +1017,14 @@ function Write-DocxFile {
 #endregion
 #region XLSX (SpreadsheetML)
 
-# Schreibt Arbeitsmappen (.xlsx) und Vorlagen (.xltx) direkt als OOXML-Paket.
-# Benoetigt die gemeinsamen Helfer aus 00-ooxml-common.ps1.
+# Writes workbooks (.xlsx) and templates (.xltx) directly as an OOXML package.
+# Needs the shared helpers from 00-ooxml-common.ps1.
 # Stilraster in styles.xml: cellXfs-Index = ((Zeilenstil * 7) + Zahlenformat) * 2 + Fett
 #   Zeilenstil:   0 normal, 1 Header, 2 Total, 3 Title
 #   Zahlenformat: 0 Standard, 1 Text, 2 Integer, 3 Number, 4 Money, 5 Percent, 6 Date
 
 function Get-XlsxColumnName {
-    # Spaltennummer (1-basiert) -> Buchstaben: 1 = A, 26 = Z, 27 = AA, 16384 = XFD.
+    # Column number (1-based) -> letters: 1 = A, 26 = Z, 27 = AA, 16384 = XFD.
     param([Parameter(Mandatory)][int] $Index)
     if ($Index -lt 1 -or $Index -gt 16384) { throw "Spaltennummer ausserhalb 1..16384: $Index" }
     $name = ''
@@ -1038,7 +1038,7 @@ function Get-XlsxColumnName {
 }
 
 function Get-XlsxCellReference {
-    # Zeile und Spalte (1-basiert) -> Zellbezug wie A1 oder AA12; mit -Absolute wie $AA$12.
+    # Row and column (1-based) -> cell reference like A1 or AA12; with -Absolute like $AA$12.
     param(
         [Parameter(Mandatory)][int] $Row,
         [Parameter(Mandatory)][int] $Column,
@@ -1050,18 +1050,18 @@ function Get-XlsxCellReference {
 }
 
 function ConvertTo-XlsxDateSerial {
-    # Datum -> Excel-Seriennummer (Datumssystem 1900, mit Tagesbruchteil); $null vor dem 01.01.1900.
-    # Excel kennt den 29.02.1900, daher liegen Daten vor dem 01.03.1900 einen Tag tiefer.
+    # Date -> Excel serial number (1900 date system, with fraction of the day); $null before 1900-01-01.
+    # Excel knows 1900-02-29, therefore dates before 1900-03-01 are one day lower.
     param([Parameter(Mandatory)][datetime] $Date)
     if ($Date.Year -lt 1900) { return $null }
-    # 599264352000000000 = Ticks von 1899-12-30, 599317056000000000 = Ticks von 1900-03-01
+    # 599264352000000000 = ticks of 1899-12-30, 599317056000000000 = ticks of 1900-03-01
     $days = [double]($Date.Ticks - 599264352000000000) / 864000000000
     if ($Date.Ticks -lt 599317056000000000) { $days = $days - 1 }
     $days
 }
 
 function Get-XlsxSheetName {
-    # Gueltiger, eindeutiger Blattname: max. 31 Zeichen, ohne []:*?/\, nicht mit ' am Rand, nicht "History".
+    # Valid, unique sheet name: at most 31 characters, without []:*?/\, not with ' at the edge, not "History".
     param(
         [AllowNull()][AllowEmptyString()][string] $Name,
         [int] $Index = 1,
@@ -1086,7 +1086,7 @@ function Get-XlsxSheetName {
 }
 
 function Get-XlsxCiSetting {
-    # Corporate-Identity-Werte mit Standardwerten; Farben als RRGGBB.
+    # Corporate identity values with defaults; colors as RRGGBB.
     param([Parameter(Mandatory)] $Model)
     $ci = $Model.Ci
     $font = 'Calibri'
@@ -1100,14 +1100,14 @@ function Get-XlsxCiSetting {
         if ($ci.Dark) { $dark = Get-HexColor -Rgb $ci.Dark }
     }
     if (-not $titleFont) { $titleFont = $font }
-    # Excel erlaubt Schriftnamen bis 31 Zeichen
+    # Excel allows font names of up to 31 characters
     if ($font.Length -gt 31) { $font = $font.Substring(0, 31) }
     if ($titleFont.Length -gt 31) { $titleFont = $titleFont.Substring(0, 31) }
     @{ Font = $font; TitleFont = $titleFont; Primary = $primary; Dark = $dark }
 }
 
 function Get-XlsxColumnCount {
-    # Anzahl der Spalten eines Blatts: Maximum aus Spaltendefinitionen und Zellen je Zeile.
+    # Number of columns of a sheet: maximum of column definitions and cells per row.
     param([Parameter(Mandatory)] $Sheet)
     $count = 0
     if ($null -ne $Sheet.Columns) { $count = @($Sheet.Columns).Count }
@@ -1118,12 +1118,12 @@ function Get-XlsxColumnCount {
             if ($n -gt $count) { $count = $n }
         }
     }
-    if ($count -gt 16384) { throw "Zu viele Spalten: $count" }
+    if ($count -gt 16384) { throw "Too many columns: $count" }
     $count
 }
 
 function Get-XlsxColumnWidth {
-    # Spaltenbreiten in Zeichen je Spalte; ohne Angabe die Excel-Standardbreite 8,43.
+    # Column widths in characters per column; without a value the Excel default width 8.43.
     param([Parameter(Mandatory)] $Sheet, [int] $ColumnCount)
     $widths = New-Object 'double[]' $ColumnCount
     $defs = @()
@@ -1141,8 +1141,8 @@ function Get-XlsxColumnWidth {
 }
 
 function Get-XlsxFilterRange {
-    # AutoFilter-Bereich: erste Header-Zeile bis zur letzten Datenzeile vor Total-, Leer- oder Titelzeile.
-    # Liefert @{ FirstRow; LastRow; LastColumn } oder $null.
+    # AutoFilter range: first header row up to the last data row before a total, empty or title row.
+    # Returns @{ FirstRow; LastRow; LastColumn } or $null.
     param([Parameter(Mandatory)] $Sheet, [int] $ColumnCount)
     if (-not $Sheet.AutoFilter -or $ColumnCount -lt 1) { return $null }
     $rows = @()
@@ -1172,7 +1172,7 @@ function Get-XlsxFilterRange {
 }
 
 function Get-XlsxStyleXml {
-    # styles.xml mit festem Raster aus 4 Zeilenstilen x 7 Zahlenformaten x fett/normal (56 cellXfs).
+    # styles.xml with a fixed grid of 4 row styles x 7 number formats x bold/normal (56 cellXfs).
     param([Parameter(Mandatory)] $Ci)
     $font = ConvertTo-XmlText $Ci.Font
     $titleFont = ConvertTo-XmlText $Ci.TitleFont
@@ -1221,8 +1221,8 @@ function Get-XlsxStyleXml {
 }
 
 function Get-XlsxHeaderFooterXml {
-    # Druckkopf und -fuss: Firma links oben, Marking fett in Primaerfarbe rechts oben und links unten,
-    # Seitenzahl mittig, Blattname rechts unten. Ein & im Text wird zu &&.
+    # Print header and footer: company top left, Marking bold in the primary color top right and bottom left,
+    # page number centered, sheet name bottom right. An & in the text becomes &&.
     param([Parameter(Mandatory)] $Model, [Parameter(Mandatory)] $Ci)
     $mark = ''
     if ($Model.Marking) {
@@ -1248,8 +1248,8 @@ function Get-XlsxHeaderFooterXml {
 }
 
 function Get-XlsxSheetDataXml {
-    # Inhalt von <sheetData>. Zellen ohne Funktionsaufruf je Zelle (Tempo), Strings als inlineStr.
-    # Liefert @{ Xml; LastRow }.
+    # Content of <sheetData>. Cells without a function call per cell (speed), strings as inlineStr.
+    # Returns @{ Xml; LastRow }.
     param(
         [Parameter(Mandatory)] $Sheet,
         [string[]] $ColumnName,
@@ -1262,7 +1262,7 @@ function Get-XlsxSheetDataXml {
     $columnCount = $ColumnName.Count - 1
     $rows = @()
     if ($null -ne $Sheet.Rows) { $rows = @($Sheet.Rows) }
-    if ($rows.Count -gt 1048576) { throw "Zu viele Zeilen: $($rows.Count)" }
+    if ($rows.Count -gt 1048576) { throw "Too many rows: $($rows.Count)" }
     $sb = New-Object System.Text.StringBuilder 65536
     $lastRow = 0
     for ($i = 0; $i -lt $rows.Count; $i++) {
@@ -1273,7 +1273,7 @@ function Get-XlsxSheetDataXml {
         $cells = @()
         if ($null -ne $row.Cells) { $cells = @($row.Cells) }
         $count = $cells.Count
-        # Header- und Total-Zeilen ueber die ganze Breite, damit Fuellung und Linie durchgehen
+        # Header and total rows over the whole width, so that fill and line run through
         if (($rs -eq 1 -or $rs -eq 2) -and $count -lt $columnCount) { $count = $columnCount }
         if ($count -eq 0 -and $rs -ne 3) { continue }
         $rText = [string]($i + 1)
@@ -1311,7 +1311,7 @@ function Get-XlsxSheetDataXml {
                 if ($null -eq $serial) { $kind = 1; $text = $v.ToString($Locale.Date, $inv) }
                 else { $kind = 2; $text = ([double]$serial).ToString('R', $inv) }
             }
-            # Format Text erzwingt String (z. B. Personalnummer 000123), ausser bei Formeln
+            # Format Text forces a string (e.g. personnel number 000123), except for formulas
             if ($fi -eq 1 -and $kind -eq 2 -and -not $f) { $kind = 1 }
             $xf = (($rs * 7) + $fi) * 2
             if ($bold) { $xf++ }
@@ -1351,7 +1351,7 @@ function Get-XlsxSheetDataXml {
 }
 
 function Get-XlsxSheetXml {
-    # Ein Arbeitsblatt (xl/worksheets/sheetN.xml) in Schema-Reihenfolge:
+    # One worksheet (xl/worksheets/sheetN.xml) in schema order:
     # sheetPr, dimension, sheetViews, cols, sheetData, autoFilter, pageMargins, pageSetup, headerFooter, drawing.
     param(
         [Parameter(Mandatory)] $Sheet,
@@ -1411,7 +1411,7 @@ function Get-XlsxSheetXml {
 }
 
 function Get-XlsxDrawingXml {
-    # Zeichnung mit dem Logo oben rechts: Hoehe 1,1 cm, rechte Kante an der letzten Spalte.
+    # Drawing with the logo top right: height 1.1 cm, right edge at the last column.
     param(
         [double[]] $ColumnWidth,
         [int] $LogoWidthPx,
@@ -1421,7 +1421,7 @@ function Get-XlsxDrawingXml {
     if ($LogoWidthPx -lt 1 -or $LogoHeightPx -lt 1) { $LogoWidthPx = 3; $LogoHeightPx = 1 }
     $cy = 396000
     $cx = [long][Math]::Round($cy * $LogoWidthPx / $LogoHeightPx)
-    # Spaltenbreite in Pixel bei 7 px Zifferbreite; Standardspalte 64 px
+    # Column width in pixels at 7 px digit width; default column 64 px
     $pixel = New-Object 'double[]' $ColumnWidth.Count
     $sum = 0.0
     for ($i = 0; $i -lt $ColumnWidth.Count; $i++) {
@@ -1451,8 +1451,8 @@ function Get-XlsxDrawingXml {
 }
 
 function Get-XlsxWorkbookXml {
-    # xl/workbook.xml mit Blattliste, Namen fuer AutoFilter und Drucktitel sowie fullCalcOnLoad.
-    # SheetInfo: Liste von @{ Name; Filter; Freeze }.
+    # xl/workbook.xml with sheet list, names for AutoFilter and print titles, and fullCalcOnLoad.
+    # SheetInfo: list of @{ Name; Filter; Freeze }.
     param([Parameter(Mandatory)][object[]] $SheetInfo)
     $sb = New-Object System.Text.StringBuilder 2048
     $names = New-Object System.Text.StringBuilder
@@ -1483,7 +1483,7 @@ function Get-XlsxWorkbookXml {
 }
 
 function Get-XlsxRelationshipXml {
-    # .rels-Teil; Target und Type als parallele Listen, Ids fortlaufend ab rId1.
+    # .rels part; Target and Type as parallel lists, Ids sequential from rId1.
     param([Parameter(Mandatory)][string[]] $Type, [Parameter(Mandatory)][string[]] $Target)
     $sb = New-Object System.Text.StringBuilder 1024
     [void]$sb.Append('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>')
@@ -1497,7 +1497,7 @@ function Get-XlsxRelationshipXml {
 }
 
 function Get-XlsxContentTypeXml {
-    # [Content_Types].xml; Vorlage (.xltx) mit template.main+xml statt sheet.main+xml.
+    # [Content_Types].xml; template (.xltx) with template.main+xml instead of sheet.main+xml.
     param([int] $SheetCount, [int] $DrawingCount, [bool] $Template, [bool] $HasCustom)
     $main = 'sheet.main+xml'
     if ($Template) { $main = 'template.main+xml' }
@@ -1524,8 +1524,8 @@ function Get-XlsxContentTypeXml {
 }
 
 function Write-XlsxFile {
-    # Schreibt eine Arbeitsmappe nach Path (.xlsx, mit Model.Template = $true als Vorlage .xltx).
-    # Logo (Ci.LogoPng) erscheint oben rechts auf jedem Blatt, dessen erste Zeile den Stil Title hat.
+    # Writes a workbook to Path (.xlsx, with Model.Template = $true as template .xltx).
+    # Logo (Ci.LogoPng) appears top right on every sheet whose first row has the style Title.
     param(
         [Parameter(Mandatory)][string] $Path,
         [Parameter(Mandatory)][System.Collections.IDictionary] $Model
@@ -1610,27 +1610,27 @@ function Write-XlsxFile {
 #endregion
 #region PPTX (PresentationML)
 
-# Schreiber fuer .pptx und .potx. Setzt 00-ooxml-common.ps1 voraus.
-# Masse in EMU (1 cm = 360000 EMU), Schriftgroessen in 1/100 pt, Farben als RRGGBB.
+# Writer for .pptx and .potx. Requires 00-ooxml-common.ps1.
+# Dimensions in EMU (1 cm = 360000 EMU), font sizes in 1/100 pt, colors as RRGGBB.
 
 function Get-PptxNamespace {
-    # Namensraum-Deklarationen fuer die Wurzelelemente der PresentationML-Teile.
+    # Namespace declarations for the root elements of the PresentationML parts.
     'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
 }
 
 function Get-PptxXfrmXml {
-    # Position und Groesse einer Form.
+    # Position and size of a shape.
     param([long] $X, [long] $Y, [long] $Cx, [long] $Cy)
     '<a:xfrm><a:off x="{0}" y="{1}"/><a:ext cx="{2}" cy="{3}"/></a:xfrm>' -f $X, $Y, $Cx, $Cy
 }
 
 function Get-PptxTreeStartXml {
-    # Pflichtkopf eines spTree (nvGrpSpPr, grpSpPr); die Formen folgen danach.
+    # Required head of an spTree (nvGrpSpPr, grpSpPr); the shapes follow after it.
     '<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
 }
 
 function Get-PptxRelationshipXml {
-    # .rels-Teil aus einer Liste von @(Id, Typ, Ziel); Typ = letzter Teil der Beziehungs-URI.
+    # .rels part from a list of @(Id, type, target); type = last part of the relationship URI.
     param($Relation)
     $sb = [Text.StringBuilder]::new()
     [void]$sb.Append('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">')
@@ -1642,14 +1642,14 @@ function Get-PptxRelationshipXml {
 }
 
 function Get-PptxTintColor {
-    # Hellt eine Farbe @(r,g,b) zu Weiss hin auf (Anteil 0..1) und liefert RRGGBB.
+    # Lightens a color @(r,g,b) toward white (share 0..1) and returns RRGGBB.
     param([int[]] $Rgb, [double] $Share)
     $mix = foreach ($part in $Rgb[0..2]) { [int][Math]::Round($part + (255 - $part) * $Share) }
     Get-HexColor -Rgb $mix
 }
 
 function Get-PptxColorSet {
-    # Farben und Schriften aus Ci, mit neutralen Vorgaben fuer fehlende Werte.
+    # Colors and fonts from Ci, with neutral defaults for missing values.
     param($Ci)
     if (-not $Ci) { $Ci = @{} }
     $primary = if ($Ci.Primary) { [int[]]$Ci.Primary } else { [int[]](31, 78, 121) }
@@ -1672,7 +1672,7 @@ function Get-PptxColorSet {
 }
 
 function Get-PptxImageSize {
-    # Pixelmasse aus dem Modell, sonst aus dem PNG- bzw. JPEG-Kopf; Rueckgabe @(Breite, Hoehe).
+    # Pixel dimensions from the model, otherwise from the PNG or JPEG header; returns @(width, height).
     param([byte[]] $Bytes, $WidthPx, $HeightPx)
     if ([int]$WidthPx -gt 0 -and [int]$HeightPx -gt 0) { return @([int]$WidthPx, [int]$HeightPx) }
     $b = $Bytes
@@ -1698,7 +1698,7 @@ function Get-PptxImageSize {
 }
 
 function Get-PptxImageExtension {
-    # Dateiendung in ppt/media; der Content-Type ist image/<Endung>.
+    # File extension in ppt/media; the content type is image/<extension>.
     param([string] $Format)
     if ($Format -match '^jpe?g$') { return 'jpeg' }
     if ($Format -eq 'gif') { return 'gif' }
@@ -1706,7 +1706,7 @@ function Get-PptxImageExtension {
 }
 
 function Get-PptxGeometry {
-    # Foliengroesse (16:9 oder 4:3) und Lage der wiederkehrenden Elemente.
+    # Slide size (16:9 or 4:3) and position of the recurring elements.
     param([bool] $Wide, $Ci)
     $w = [long]9144000
     if ($Wide) { $w = [long]12192000 }
@@ -1735,9 +1735,9 @@ function Get-PptxGeometry {
 }
 
 function Get-PptxImageFit {
-    # Passt ein Bild in einen Rahmen ein: ohne Cover ganz sichtbar und zentriert, mit Cover
-    # rahmenfuellend mit Zuschnitt (srcRect in 1/1000 Prozent). Seitenverhaeltnis bleibt erhalten.
-    # Top = oben buendig statt vertikal zentriert.
+    # Fits an image into a frame: without Cover fully visible and centered, with Cover
+    # filling the frame with cropping (srcRect in 1/1000 percent). The aspect ratio is kept.
+    # Top = aligned to the top instead of vertically centered.
     param([double] $ImgW, [double] $ImgH, [long] $X, [long] $Y, [long] $Cx, [long] $Cy, [bool] $Cover = $false, [bool] $Top = $false)
     $fit = @{ X = $X; Y = $Y; Cx = $Cx; Cy = $Cy; SrcRect = '' }
     if ($ImgW -le 0 -or $ImgH -le 0 -or $Cx -le 0 -or $Cy -le 0) { return $fit }
@@ -1764,7 +1764,7 @@ function Get-PptxImageFit {
 }
 
 function Get-PptxRunXml {
-    # Textlauf; Size in 1/100 pt (0 = geerbt), Color als RRGGBB (leer = geerbt).
+    # Text run; Size in 1/100 pt (0 = inherited), Color as RRGGBB (empty = inherited).
     param([string] $Text, [int] $Size = 0, [bool] $Bold = $false, [string] $Color = '')
     $attr = 'lang="' + $Locale.Culture + '"'
     if ($Size -gt 0) { $attr = $attr + ' sz="' + $Size + '"' }
@@ -1775,7 +1775,7 @@ function Get-PptxRunXml {
 }
 
 function Get-PptxParagraphXml {
-    # Absatz; Zeilenumbrueche im Text werden zu a:br. Level 0..4, NoBullet ohne Aufzaehlungszeichen.
+    # Paragraph; line breaks in the text become a:br. Level 0..4, NoBullet without a bullet.
     param([string] $Text, [string] $Align = '', [bool] $NoBullet = $false, [int] $Level = 0,
         [int] $Size = 0, [bool] $Bold = $false, [string] $Color = '')
     $attr = ''
@@ -1801,7 +1801,7 @@ function Get-PptxParagraphXml {
 }
 
 function Get-PptxBodyParagraphXml {
-    # Absaetze aus Fliesstext (je Zeile ein Absatz ohne Aufzaehlung) und Aufzaehlungspunkten.
+    # Paragraphs from body text (one paragraph per line without bullets) and bullet points.
     param([string] $Text, $Bullets, [string] $Align = '', [bool] $BulletsAsText = $false)
     $sb = [Text.StringBuilder]::new()
     if ($Text) {
@@ -1815,7 +1815,7 @@ function Get-PptxBodyParagraphXml {
 }
 
 function Get-PptxLstStyleXml {
-    # Abweichender Stil der ersten Ebene eines Platzhalters (Groesse, Farbe, Ausrichtung).
+    # Different style of the first level of a placeholder (size, color, alignment).
     param([int] $Size, [string] $Color = '', [string] $Align = 'l', [bool] $NoBullet = $false)
     $ppr = '<a:lvl1pPr algn="' + $Align + '">'
     if ($NoBullet) { $ppr = '<a:lvl1pPr marL="0" indent="0" algn="' + $Align + '"><a:buNone/>' }
@@ -1825,7 +1825,7 @@ function Get-PptxLstStyleXml {
 }
 
 function Get-PptxPlaceholderXml {
-    # Platzhalter (p:sp mit p:ph). SpPr leer = Lage vom Layout bzw. Master geerbt.
+    # Placeholder (p:sp with p:ph). Empty SpPr = position inherited from the layout or master.
     param([int] $Id, [string] $Name, [string] $PhType = '', [int] $PhIdx = -1, [string] $SpPr = '',
         [string] $BodyPr = '<a:bodyPr/>', [string] $LstStyle = '<a:lstStyle/>', [string] $Paragraphs = '')
     $ph = '<p:ph'
@@ -1839,7 +1839,7 @@ function Get-PptxPlaceholderXml {
 }
 
 function Get-PptxRectXml {
-    # Rechteck ohne Text (Balken, Flaeche); Alpha 100000 = deckend.
+    # Rectangle without text (bar, area); Alpha 100000 = opaque.
     param([int] $Id, [string] $Name, [long] $X, [long] $Y, [long] $Cx, [long] $Cy, [string] $Color,
         [int] $Alpha = 100000, [bool] $UserDrawn = $true)
     $nvPr = '<p:nvPr/>'
@@ -1852,7 +1852,7 @@ function Get-PptxRectXml {
 }
 
 function Get-PptxTextBoxXml {
-    # Textfeld ohne Fuellung; Paragraphs sind fertige a:p-Elemente.
+    # Text box without fill; Paragraphs are finished a:p elements.
     param([int] $Id, [string] $Name, [long] $X, [long] $Y, [long] $Cx, [long] $Cy, [string] $Paragraphs,
         [string] $Anchor = 'ctr', [long] $Inset = 0, [bool] $UserDrawn = $true)
     $nvPr = '<p:nvPr/>'
@@ -1864,7 +1864,7 @@ function Get-PptxTextBoxXml {
 }
 
 function Get-PptxPictureXml {
-    # Bild (p:pic) mit Verweis auf ppt/media; SrcRect optional fuer den Zuschnitt.
+    # Image (p:pic) with a reference to ppt/media; SrcRect optional for cropping.
     param([int] $Id, [string] $Name, [string] $RelId, [long] $X, [long] $Y, [long] $Cx, [long] $Cy,
         [string] $SrcRect = '', [bool] $UserDrawn = $false, [string] $Descr = '')
     $nvPr = '<p:nvPr/>'
@@ -1877,7 +1877,7 @@ function Get-PptxPictureXml {
 }
 
 function Get-PptxLevelXml {
-    # Eine Ebene (lvlNpPr) eines Textstils; Font 'mj' = Titelschrift, 'mn' = Textschrift.
+    # One level (lvlNpPr) of a text style; Font 'mj' = heading font, 'mn' = body font.
     param([string] $Tag, [long] $MarL = 0, [long] $Indent = 0, [int] $Size = 1800, [string] $Bullet = '',
         [string] $BulletColor = '', [string] $Color = '<a:schemeClr val="tx1"/>', [string] $Font = 'mn',
         [int] $SpaceBefore = 0, [int] $LineSpacing = 100000)
@@ -1890,7 +1890,7 @@ function Get-PptxLevelXml {
 }
 
 function Get-PptxTextStyleXml {
-    # txStyles des Masters: Titel in Primary und Titelschrift, Text in Dark, Aufzaehlungszeichen in Accent.
+    # txStyles of the master: title in Primary and the heading font, text in Dark, bullets in Accent.
     param([Parameter(Mandatory)] $Color)
     $dot = [string][char]0x2022
     $sb = [Text.StringBuilder]::new()
@@ -1908,7 +1908,7 @@ function Get-PptxTextStyleXml {
 }
 
 function Get-PptxThemeXml {
-    # Theme: Farbschema (dk1 = Dark, lt1 = Weiss, Akzente Primary/Accent) und Schriften aus der CI.
+    # Theme: color scheme (dk1 = Dark, lt1 = white, accents Primary/Accent) and fonts from the CI.
     param([Parameter(Mandatory)] $Color, [string] $Name = 'CI')
     $n = ConvertTo-XmlText $Name
     $sb = [Text.StringBuilder]::new()
@@ -1932,13 +1932,13 @@ function Get-PptxThemeXml {
 }
 
 function Get-PptxClrMapXml {
-    # Standard-Farbzuordnung fuer Folien- und Notizenmaster.
+    # Default color mapping for slide and notes masters.
     '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>'
 }
 
 function Get-PptxMasterXml {
-    # Folienmaster: weisser Hintergrund, Akzentbalken in Primary, Logo oben rechts, Fusszeile mit
-    # Firma und Kennzeichnung. Layout-IDs ab 2147483649 (Master-ID 2147483648), Beziehungen rId1..n.
+    # Slide master: white background, accent bar in Primary, logo top right, footer with
+    # company and marking. Layout IDs from 2147483649 (master ID 2147483648), relationships rId1..n.
     param([Parameter(Mandatory)] $Geometry, [Parameter(Mandatory)] $Color, [int] $LayoutCount,
         [string] $LogoRelId = '', [string] $Company = '', [string] $Marking = '')
     $g = $Geometry
@@ -1979,7 +1979,7 @@ function Get-PptxMasterXml {
 }
 
 function Get-PptxLayoutName {
-    # Normalisiert den Layoutnamen aus dem Modell; Unbekanntes wird 'Content'.
+    # Normalizes the layout name from the model; anything unknown becomes 'Content'.
     param([string] $Name)
     foreach ($known in @('Title', 'Content', 'ImageRight', 'ImageFull', 'Section', 'Closing')) {
         if ($known -eq $Name) { return $known }
@@ -1988,7 +1988,7 @@ function Get-PptxLayoutName {
 }
 
 function Get-PptxLayoutXml {
-    # Folienlayout; LogoRelId nur fuer 'Title' (eigenes Logo, da Masterformen ausgeblendet).
+    # Slide layout; LogoRelId only for 'Title' (own logo, because the master shapes are hidden).
     param([Parameter(Mandatory)][string] $Layout, [Parameter(Mandatory)] $Geometry, [Parameter(Mandatory)] $Color,
         [string] $LogoRelId = '', [string] $Company = '', [string] $Marking = '')
     $g = $Geometry
@@ -2062,7 +2062,7 @@ function Get-PptxLayoutXml {
 }
 
 function Get-PptxFooterText {
-    # Einzeilige Fusszeile "Firma | Kennzeichnung" fuer Folien ohne Masterformen.
+    # Single-line footer "company | marking" for slides without master shapes.
     param([string] $Company, [string] $Marking)
     if ($Company -and $Marking) { return $Company + '  |  ' + $Marking }
     if ($Company) { return $Company }
@@ -2070,7 +2070,7 @@ function Get-PptxFooterText {
 }
 
 function Get-PptxSlideXml {
-    # Folie; Platzhalter erben Lage und Format vom Layout. Image = @{ RelId; W; H } oder $null.
+    # Slide; placeholders inherit position and format from the layout. Image = @{ RelId; W; H } or $null.
     param([Parameter(Mandatory)] $Slide, [Parameter(Mandatory)][string] $Layout, [Parameter(Mandatory)] $Geometry,
         [Parameter(Mandatory)] $Color, $Image, [string] $Footer = '')
     $g = $Geometry
@@ -2117,7 +2117,7 @@ function Get-PptxSlideXml {
 }
 
 function Get-PptxNotesMasterXml {
-    # Notizenmaster (Hochformat 6858000 x 9144000) mit Folienbild- und Notizenplatzhalter.
+    # Notes master (portrait 6858000 x 9144000) with slide image and notes placeholders.
     param([bool] $Wide)
     $imgCx = 4572000
     if ($Wide) { $imgCx = 6096000 }
@@ -2133,7 +2133,7 @@ function Get-PptxNotesMasterXml {
 }
 
 function Get-PptxNotesSlideXml {
-    # Notizenseite einer Folie; jede Zeile der Notizen wird ein Absatz.
+    # Notes page of a slide; every line of the notes becomes a paragraph.
     param([string] $Text)
     $paras = [Text.StringBuilder]::new()
     foreach ($line in ($Text -split "`r?`n")) { [void]$paras.Append((Get-PptxParagraphXml -Text $line)) }
@@ -2144,7 +2144,7 @@ function Get-PptxNotesSlideXml {
 }
 
 function Get-PptxPresentationXml {
-    # presentation.xml; Beziehungen: rId1 Master, rId2..rId(n+1) Folien, rId(n+2) Notizenmaster.
+    # presentation.xml; relationships: rId1 master, rId2..rId(n+1) slides, rId(n+2) notes master.
     param([int] $SlideCount, [bool] $HasNotes, [bool] $Wide)
     $sb = [Text.StringBuilder]::new()
     [void]$sb.Append('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation ' + (Get-PptxNamespace) + ' saveSubsetFonts="1">')
@@ -2162,7 +2162,7 @@ function Get-PptxPresentationXml {
 }
 
 function Get-PptxPropertyPartXml {
-    # Kleine Pflichtteile: 'presProps', 'viewProps' oder 'tableStyles'.
+    # Small required parts: 'presProps', 'viewProps' or 'tableStyles'.
     param([Parameter(Mandatory)][string] $Part)
     $head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     if ($Part -eq 'presProps') { return $head + '<p:presentationPr ' + (Get-PptxNamespace) + '/>' }
@@ -2173,7 +2173,7 @@ function Get-PptxPropertyPartXml {
 }
 
 function Get-PptxContentTypeXml {
-    # [Content_Types].xml; NotesSlide = Foliennummern mit Notizen, Extension = Bild-Endungen in ppt/media.
+    # [Content_Types].xml; NotesSlide = slide numbers with notes, Extension = image extensions in ppt/media.
     param([bool] $Template, [int] $SlideCount, [int] $LayoutCount, [int[]] $NotesSlide, [bool] $HasCustom, [string[]] $Extension)
     $pml = 'application/vnd.openxmlformats-officedocument.presentationml.'
     $over = '<Override PartName="{0}" ContentType="{1}"/>'
@@ -2205,7 +2205,7 @@ function Get-PptxContentTypeXml {
 }
 
 function Add-PptxImagePart {
-    # Legt Bild-Bytes nur einmal je SHA256 in ppt/media ab und liefert den Dateinamen.
+    # Stores image bytes in ppt/media only once per SHA256 and returns the file name.
     param([Parameter(Mandatory)][byte[]] $Bytes, [string] $Format, [Parameter(Mandatory)] $List,
         [Parameter(Mandatory)][hashtable] $ByHash, [Parameter(Mandatory)] $Hasher)
     $key = [BitConverter]::ToString($Hasher.ComputeHash($Bytes))
@@ -2218,7 +2218,7 @@ function Add-PptxImagePart {
 }
 
 function Add-PptxSlidePart {
-    # Schreibt Folie Number (1-basiert) samt Beziehungen und, falls vorhanden, Notizenseite.
+    # Writes slide Number (1-based) with relationships and, if present, the notes page.
     param([Parameter(Mandatory)] $Zip, [Parameter(Mandatory)][int] $Number, [Parameter(Mandatory)] $Slide,
         [Parameter(Mandatory)][string] $Layout, [int] $LayoutIndex, [Parameter(Mandatory)] $Geometry,
         [Parameter(Mandatory)] $Color, $Image, [string] $Footer, [datetime] $Date)
@@ -2244,7 +2244,7 @@ function Add-PptxSlidePart {
 }
 
 function Write-PptxFile {
-    # Schreibt eine Praesentation (.pptx) bzw. mit Model.Template = $true eine Vorlage (.potx).
+    # Writes a presentation (.pptx) or, with Model.Template = $true, a template (.potx).
     param([Parameter(Mandatory)][string] $Path, [Parameter(Mandatory)][hashtable] $Model)
     $fullPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
     $ci = $Model.Ci
@@ -2257,7 +2257,7 @@ function Write-PptxFile {
     $marking = [string]$Model.Marking
     $footer = Get-PptxFooterText -Company $company -Marking $marking
 
-    # Folien, verwendete Layouts (feste Reihenfolge; Vorlage: alle), Bilder einmal je Hash
+    # Slides, layouts used (fixed order; template: all), images once per hash
     $slides = [Collections.Generic.List[object]]::new()
     foreach ($s in @($Model.Slides)) { if ($s) { $slides.Add($s) } }
     $slideLayout = [Collections.Generic.List[string]]::new()
@@ -2304,7 +2304,7 @@ function Write-PptxFile {
         Add-ZipEntry -Zip $zip -Name 'docProps/app.xml' -Content (Get-OoxmlAppXml -Model $Model -Application 'Microsoft Office PowerPoint') -Date $date
         if ($null -ne $custom) { Add-ZipEntry -Zip $zip -Name 'docProps/custom.xml' -Content $custom -Date $date }
 
-        # presentation.xml und Beziehungen (Nummernschema siehe Get-PptxPresentationXml)
+        # presentation.xml and relationships (numbering scheme see Get-PptxPresentationXml)
         Add-ZipEntry -Zip $zip -Name 'ppt/presentation.xml' -Content (Get-PptxPresentationXml -SlideCount $n -HasNotes $hasNotes -Wide $wide) -Date $date
         $rels = [Collections.Generic.List[object]]::new()
         $rels.Add(@('rId1', 'slideMaster', 'slideMasters/slideMaster1.xml'))
@@ -2320,7 +2320,7 @@ function Write-PptxFile {
                 -Geometry $geo -Color $color -Image $slideImage[$i] -Footer $footer -Date $date
         }
 
-        # Layouts: rId1 Master, rId2 Logo (nur Titelfolie)
+        # Layouts: rId1 master, rId2 logo (title slide only)
         for ($i = 0; $i -lt $lc; $i++) {
             $rels = [Collections.Generic.List[object]]::new()
             $rels.Add(@('rId1', 'slideMaster', '../slideMasters/slideMaster1.xml'))
@@ -2334,7 +2334,7 @@ function Write-PptxFile {
             Add-ZipEntry -Zip $zip -Name ('ppt/slideLayouts/_rels/slideLayout{0}.xml.rels' -f ($i + 1)) -Content (Get-PptxRelationshipXml -Relation $rels) -Date $date
         }
 
-        # Master: rId1..rIdN Layouts, dann Theme, dann Logo
+        # Master: rId1..rIdN layouts, then theme, then logo
         $rels = [Collections.Generic.List[object]]::new()
         for ($i = 1; $i -le $lc; $i++) { $rels.Add(@(('rId{0}' -f $i), 'slideLayout', ('../slideLayouts/slideLayout{0}.xml' -f $i))) }
         $rels.Add(@(('rId{0}' -f ($lc + 1)), 'theme', '../theme/theme1.xml'))
@@ -2361,20 +2361,20 @@ function Write-PptxFile {
 }
 
 #endregion
-#region PDF (PDF 1.4, Type1-Standardschriften mit WinAnsi, JPEG-Bilder als DCTDecode)
+#region PDF (PDF 1.4, Type1 standard fonts with WinAnsi, JPEG images as DCTDecode)
 
-# Anzeigeliste: Koordinaten in Punkt, Ursprung oben links. Elemente (Feld K):
+# Display list: coordinates in points, origin top left. Elements (field K):
 #   Text    X Y Size Bold Serif Text Color
 #   Rect    X Y W H Color
 #   Line    X1 Y1 X2 Y2 Width Color
 #   Poly    Points (@(x,y,x,y,...)) Color
 #   Ellipse X Y W H Color
 #   Image   X Y W H Bytes PixW PixH   (JPEG)
-#   Sign    X Y W H Seed Color        (Unterschrift als Kurvenzug)
-#   Raster-only (Stamp, Texture, Holes) ignoriert der PDF-Text-Weg.
+#   Sign    X Y W H Seed Color        (signature as a curve)
+#   Raster-only (Stamp, Texture, Holes) are ignored by the PDF text path.
 
 function ConvertTo-PdfLiteral {
-    # PDF-String in Klammern; Zeichen ausserhalb ASCII als Oktal-Escape im WinAnsi-Code.
+    # PDF string in parentheses; characters outside ASCII as an octal escape in the WinAnsi code.
     param([AllowEmptyString()][string] $Text)
     if ($Text -cmatch '^[\x20-\x27\x2A-\x5B\x5D-\x7E]*$') { return '(' + $Text + ')' }
     $sb = New-Object -TypeName System.Text.StringBuilder -ArgumentList ($Text.Length + 8)
@@ -2400,7 +2400,7 @@ function Format-PdfDate {
 }
 
 function Get-SignatureCurve {
-    # Deterministischer Kurvenzug einer Unterschrift im Rechteck; liefert Segmente @(x0,y0, c1x,c1y, c2x,c2y, x1,y1).
+    # Deterministic curve of a signature in the rectangle; returns segments @(x0,y0, c1x,c1y, c2x,c2y, x1,y1).
     param([double] $X, [double] $Y, [double] $W, [double] $H, [int] $Seed)
     $rng = Get-Rng -Index $Seed -Salt 61
     $segments = [System.Collections.Generic.List[object]]::new()
@@ -2414,14 +2414,14 @@ function Get-SignatureCurve {
         $px = $nx
         $py = $ny
     }
-    # Abschliessender Unterstrich
-    # Komma bindet in PowerShell staerker als +, daher jedes Element geklammert.
+    # Closing underline
+    # In PowerShell the comma binds more strongly than +, therefore every element in parentheses.
     $segments.Add(@(($X + $W * 0.1), ($Y + $H * 0.95), ($X + $W * 0.4), ($Y + $H), ($X + $W * 0.7), ($Y + $H * 0.9), ($X + $W * 0.95), ($Y + $H * 0.97)))
     , $segments.ToArray()
 }
 
 function ConvertTo-PdfContent {
-    # Setzt eine Anzeigeliste in einen Inhaltsstrom um; Bilder landen in $Images (Liste @{ Name; Bytes; PixW; PixH }).
+    # Converts a display list into a content stream; images go into $Images (list @{ Name; Bytes; PixW; PixH }).
     param([Parameter(Mandatory)] $Items, [double] $PageHeight, [Parameter(Mandatory)] $Images)
     $sb = New-Object -TypeName System.Text.StringBuilder -ArgumentList 4096
     foreach ($item in $Items) {
@@ -2496,7 +2496,7 @@ function Write-PdfFile {
     $stream.Write([byte[]](0xE2, 0xE3, 0xCF, 0xD3), 0, 4)
     Write-PdfAscii $stream "`n"
 
-    # Objektnummern: 1 Katalog, 2 Seitenbaum, 3-6 Schriften, 7 Info, ab 8 je Seite: Seite, Inhalt, Bilder.
+    # Object numbers: 1 catalog, 2 page tree, 3-6 fonts, 7 info, from 8 per page: page, content, images.
     $next = 8
     $layout = foreach ($page in $Pages) {
         $entry = @{ Page = $next; Content = $next + 1; Images = @() }
@@ -2554,10 +2554,10 @@ function Write-PdfFile {
 }
 
 #endregion
-#region Raster (GDI+): Grundlagen, Logo, Texturen, Diagramme
+#region Raster (GDI+): basics, logo, textures, charts
 
 function Initialize-Raster {
-    # Einmal je Prozess: Assembly, Encoder, Rauschkacheln fuer Texturen und Scankorn.
+    # Once per process: assembly, encoders, noise tiles for textures and scan grain.
     Add-Type -AssemblyName System.Drawing
     $script:JpegCodec = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -EQ 'image/jpeg' | Select-Object -First 1
     $script:FontCache = @{}
@@ -2570,7 +2570,7 @@ function Initialize-Raster {
 }
 
 function Get-NoiseBitmap {
-    # Graues Rauschen; mit Alpha > 0 als halbtransparentes Korn (Scans), sonst deckend (Texturen).
+    # Gray noise; with Alpha > 0 as semi-transparent grain (scans), otherwise opaque (textures).
     param([Parameter(Mandatory)] $Rng, [int] $Width, [int] $Height, [int] $Alpha = 0)
     $bitmap = New-Object -TypeName System.Drawing.Bitmap -ArgumentList $Width, $Height, ([Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $rect = New-Object -TypeName System.Drawing.Rectangle -ArgumentList 0, 0, $Width, $Height
@@ -2630,16 +2630,16 @@ function ConvertTo-PngByte {
     , $bytes
 }
 
-# Signet der neuen CI: Anfangsbuchstabe von Company.Short aus zwei Flaechen (Einheitsquadrat, y nach unten).
+# Signet of the new CI: initial letter of Company.Short from two areas (unit square, y downward).
 $SignetShapes = @{
     M = @(@(0, 1, 0, 0, 0.5, 0.52, 0.5, 0.82, 0.2, 0.5, 0.2, 1), @(1, 1, 1, 0, 0.5, 0.52, 0.5, 0.82, 0.8, 0.5, 0.8, 1))
     C = @(@(1, 0, 0.25, 0, 0, 0.25, 0, 0.55, 0.22, 0.55, 0.22, 0.33, 0.33, 0.22, 1, 0.22), @(0, 0.55, 0, 0.75, 0.25, 1, 1, 1, 1, 0.78, 0.33, 0.78, 0.22, 0.67, 0.22, 0.55))
 }
 
 function Get-SignetPolygon {
-    # Liefert die beiden Flaechen des Signets als Punktlisten @(x,y,...); unbekannte Buchstaben zeigen das "M".
+    # Returns the two areas of the signet as point lists @(x,y,...); unknown letters show the "M".
     param([double] $X, [double] $Y, [double] $Size)
-    # $script:, weil Aufrufer lokale Variablen wie $c haben (PowerShell unterscheidet Gross-/Kleinschreibung nicht).
+    # $script:, because callers have local variables like $c (PowerShell does not distinguish case).
     $letter = [string]$script:C.Company.Short.Substring(0, 1).ToUpperInvariant()
     $shape = if ($SignetShapes.ContainsKey($letter)) { $SignetShapes[$letter] } else { $SignetShapes['M'] }
     $map = { param($p) $o = New-Object double[] $p.Count; for ($i = 0; $i -lt $p.Count; $i += 2) { $o[$i] = $X + $p[$i] * $Size; $o[$i + 1] = $Y + $p[$i + 1] * $Size }; , $o }
@@ -2647,8 +2647,8 @@ function Get-SignetPolygon {
 }
 
 function Get-LogoItem {
-    # Logo als Anzeigeliste (Punkt-Koordinaten), fuer PDF, Raster und Vorschau gleich.
-    # Neue CI: Signet + Company.Wordmark in zwei Zeilen; alte CI: Company.Short in Versalien mit Linie.
+    # Logo as a display list (point coordinates), the same for PDF, raster and preview.
+    # New CI: signet + Company.Wordmark in two lines; old CI: Company.Short in capitals with a line.
     param([double] $X, [double] $Y, [double] $Height, [Parameter(Mandatory)] $Ci, [switch] $Negative)
     $items = [System.Collections.Generic.List[object]]::new()
     $textColor = if ($Negative) { @(255, 255, 255) } else { $Ci.Dark }
@@ -2668,8 +2668,8 @@ function Get-LogoItem {
 }
 
 function Add-TextureFill {
-    # Weiche, natuerliche Flaeche aus skalierten Rauschkacheln, eingefaerbt zwischen zwei Farben.
-    # Kind: Clouds (Himmel, Bokeh), Wood (Maserung), Paper (Struktur), Stone (Beton).
+    # Soft, natural area from scaled noise tiles, colored between two colors.
+    # Kind: Clouds (sky, bokeh), Wood (grain), Paper (structure), Stone (concrete).
     param([Parameter(Mandatory)] $Graphics, [Parameter(Mandatory)] $Rect, [string] $Kind, [int] $Seed, [int[]] $Color1, [int[]] $Color2)
     $rng = Get-Rng -Index $Seed -Salt 13
     $base = New-Object -TypeName System.Drawing.Drawing2D.LinearGradientBrush -ArgumentList $Rect, (ConvertTo-GdiColor $Color1), (ConvertTo-GdiColor $Color2), ([float](60 + $rng.Next(0, 60)))
@@ -2705,7 +2705,7 @@ function Add-TextureFill {
 }
 
 function Add-ChartDrawing {
-    # Saeulendiagramm: Chart = @{ Labels; Series = @(@(...),...); Names; Colors = @(@(r,g,b),...) }.
+    # Column chart: Chart = @{ Labels; Series = @(@(...),...); Names; Colors = @(@(r,g,b),...) }.
     param([Parameter(Mandatory)] $Graphics, [Parameter(Mandatory)] $Rect, [Parameter(Mandatory)] $Chart, [float] $Scale = 1, [string] $Family = 'Arial')
     $Graphics.FillRectangle((Get-RasterBrush @(255, 255, 255)), $Rect)
     $max = 1.0
@@ -2738,12 +2738,12 @@ function Add-ChartDrawing {
 }
 
 #endregion
-#region Raster: Seiten, Scans, Bilder, Branding
+#region Raster: pages, scans, images, branding
 
-# Zusaetzliche Raster-Elemente der Anzeigeliste:
+# Additional raster elements of the display list:
 #   Grad        X Y W H Color Color2 Angle
 #   Texture     X Y W H Kind Seed Color Color2
-#   Placeholder X Y W H Text Color      (Bildplatzhalter mit Kreuz und Motivbeschreibung)
+#   Placeholder X Y W H Text Color      (image placeholder with a cross and a description of the motif)
 #   Chart       X Y W H Chart
 #   Stamp       X Y Text Text2 Text3 Color Angle
 
@@ -2834,7 +2834,7 @@ function Add-RasterItem {
 }
 
 function Export-RasterPage {
-    # Rendert eine Anzeigeliste zu JPEG. Profile: @{ Dpi; Quality; Paper; Gray; Rotate; Holes; Noise }.
+    # Renders a display list to JPEG. Profile: @{ Dpi; Quality; Paper; Gray; Rotate; Holes; Noise }.
     param([Parameter(Mandatory)] $Items, [double] $PageW, [double] $PageH, [Parameter(Mandatory)][hashtable] $RenderProfile)
     $s = [float]($RenderProfile.Dpi / 72.0)
     $pw = [int]($PageW * $s)
@@ -2875,7 +2875,7 @@ function Export-RasterPage {
 }
 
 function Get-RenderedImage {
-    # Eigenstaendiges Bild (fuer DOCX/PPTX/PDF): Anzeigeliste in einem Rechteck WxH Punkt, als JPEG oder PNG.
+    # Standalone image (for DOCX/PPTX/PDF): display list in a rectangle WxH points, as JPEG or PNG.
     param([Parameter(Mandatory)] $Items, [double] $W, [double] $H, [int] $Dpi = 110, [string] $Format = 'jpeg', [int] $Quality = 84, [int] $Noise = 0)
     if ($Format -eq 'jpeg') {
         $page = Export-RasterPage -Items $Items -PageW $W -PageH $H -RenderProfile @{ Dpi = $Dpi; Quality = $Quality; Noise = $Noise }
@@ -2899,14 +2899,14 @@ function Get-RenderedImage {
 }
 
 function Get-LogoPng {
-    # Logo als transparentes PNG fuer Kopfzeilen und Folienmaster (Hoehe in Punkt).
+    # Logo as a transparent PNG for headers and slide masters (height in points).
     param([Parameter(Mandatory)] $Ci, [double] $Height = 28, [int] $Dpi = 150)
     $width = if ($Ci.Mark -eq 'Signet') { $Height * 5.2 } else { $Height * 7.0 }
     Get-RenderedImage -Items (Get-LogoItem 0 ($Height * 0.05) ($Height * 0.9) $Ci) -W $width -H $Height -Dpi $Dpi -Format 'png'
 }
 
 function Get-LogoSvg {
-    # Logo als SVG-Text (Edge-Branding, Logo-Ordner); Breite/Hoehe im svg-Element wie von Edge gefordert.
+    # Logo as SVG text (Edge branding, logo folder); width/height in the svg element as Edge requires.
     param([Parameter(Mandatory)] $Ci, [int] $Width = 520, [int] $Height = 100, [switch] $SignetOnly, [switch] $Negative)
     $size = $Height * 0.9
     $polys = Get-SignetPolygon ($Height * 0.05) ($Height * 0.05) $size
@@ -2933,11 +2933,11 @@ function Export-BrandingPng {
 }
 
 #endregion
-#region Seitenumbruch: Dokumentmodell -> Anzeigelisten (fuer digitale PDFs und Scans)
+#region Page break: document model -> display lists (for digital PDFs and scans)
 
-# Modell wie beim DOCX-Schreiber (Blocks, Ci, Marking, HeaderLines, FooterLines) plus:
+# Model as in the DOCX writer (Blocks, Ci, Marking, HeaderLines, FooterLines) plus:
 #   Sender  = Company | Foreign | None     Foreign = @{ Name; Lines }
-# A4 in Punkt, Raender wie Geschaeftsbrief (DIN 5008 vereinfacht).
+# A4 in points, margins like a business letter (DIN 5008 simplified).
 
 $PageW = 595.0
 $PageH = 842.0
@@ -2972,7 +2972,7 @@ function Add-FlowPage {
 }
 
 function Add-FlowPageHead {
-    # Kopf je Absender und CI; liefert die Start-Y-Position des Inhalts.
+    # Header per sender and CI; returns the start Y position of the content.
     param($State, [bool] $First)
     $m = $State.Model
     $ci = $m.Ci
@@ -3070,7 +3070,7 @@ function Add-FlowTable {
 }
 
 function Build-FlowPage {
-    # Liefert @{ W; H; Pages } mit Pages = Liste von Anzeigelisten.
+    # Returns @{ W; H; Pages } with Pages = list of display lists.
     param([Parameter(Mandatory)] $Model)
     $state = @{
         Model = $Model; Pages = ([System.Collections.Generic.List[object]]::new()); Items = $null; Y = 0
@@ -3155,7 +3155,7 @@ function Build-FlowPage {
 }
 
 function Export-FlowPdf {
-    # Modell als digitales PDF oder als Scan (Model.Scan = Profil). Ohne Raster wird ein Scan zum digitalen PDF.
+    # Model as a digital PDF or as a scan (Model.Scan = profile). Without raster a scan becomes a digital PDF.
     param([Parameter(Mandatory)][string] $Path, [Parameter(Mandatory)] $Model)
     $layout = Build-FlowPage $Model
     $pages = [System.Collections.Generic.List[object]]::new()
@@ -3177,16 +3177,16 @@ function Export-FlowPdf {
 }
 
 #endregion
-#region Fiktive Personendaten (fuer Vertraulichkeitsbezeichnungen, DLP und FSRM-Klassifizierung)
+#region Fictional personal data (for sensitivity labels, DLP and FSRM classification)
 
-# Prinzip: Formate und Pruefziffern stimmen, damit Purview-SITs und Regex-Regeln greifen. Die Werte treffen keine
-# echten Konten oder Karten:
-#   - IBAN: BLZ beginnt mit 9; die Bundesbank vergibt als erste Ziffer nur die Clearinggebiete 1 bis 8.
-#   - Kreditkarten: veroeffentlichte Testnummern der Kartenanbieter.
-#   - Personalausweis der Person aus Locale.Specimen: Nummer des amtlichen Musterausweises.
-#   - Telefon: Rufnummern der Bundesnetzagentur fuer Medienproduktionen, E-Mail nur *.example.*.
-# Steuer-ID, Ausweis- und Rentenversicherungsnummern anderer Personen sind formal gueltig, aber frei erzeugt.
-# Die Kennungen haengen vom Land ab (Locale.Country, siehe Get-NationalId); Get-De* sind die deutschen Verfahren.
+# Principle: formats and check digits are right, so that Purview SITs and regex rules match. The values hit no
+# real accounts or cards:
+#   - IBAN: the bank code starts with 9; the Bundesbank assigns only the clearing areas 1 to 8 as the first digit.
+#   - credit cards: published test numbers of the card providers.
+#   - identity card of the person from Locale.Specimen: number of the official specimen card.
+#   - phone: numbers of the Bundesnetzagentur for media productions, e-mail only *.example.*.
+# Tax ID, identity card and pension insurance numbers of other persons are formally valid, but freely generated.
+# The identifiers depend on the country (Locale.Country, see Get-NationalId); Get-De* are the German procedures.
 
 $TestCreditCards = @('4111 1111 1111 1111', '4012 8888 8888 1881', '5555 5555 5555 4444', '5105 1051 0510 5100', '3782 822463 10005')
 $IdCardFirst = 'LMNPRTVWXY'
@@ -3195,7 +3195,7 @@ $DocumentChars = '0123456789CFGHJKLMNPRTVWXYZ'
 $SpecimenIdCard = 'T22000129'
 
 function Get-IcaoCheckDigit {
-    # Pruefziffer 7-3-1 (ICAO 9303): Ziffern 0-9, Buchstaben A=10 bis Z=35.
+    # Check digit 7-3-1 (ICAO 9303): digits 0-9, letters A=10 to Z=35.
     param([Parameter(Mandatory)][string] $Value)
     $weights = 7, 3, 1
     $sum = 0
@@ -3208,7 +3208,7 @@ function Get-IcaoCheckDigit {
 }
 
 function Get-DeIdCardNumber {
-    # Personalausweis (seit 2010): 9 Zeichen plus Pruefziffer; fuer das Muster die amtliche Musternummer.
+    # Identity card (since 2010): 9 characters plus check digit; for the specimen the official specimen number.
     param([Parameter(Mandatory)] $Rng, [switch] $Specimen)
     $serial = if ($Specimen) { $SpecimenIdCard } else {
         $IdCardFirst[$Rng.Next(0, $IdCardFirst.Length)] + (-join (1..8 | ForEach-Object { $DocumentChars[$Rng.Next(0, $DocumentChars.Length)] }))
@@ -3223,7 +3223,7 @@ function Get-DePassportNumber {
 }
 
 function Get-TaxIdCheckDigit {
-    # ISO 7064 MOD 11,10 ueber die ersten zehn Ziffern.
+    # ISO 7064 MOD 11,10 over the first ten digits.
     param([Parameter(Mandatory)][string] $Digits)
     $product = 10
     foreach ($ch in $Digits.ToCharArray()) {
@@ -3237,7 +3237,7 @@ function Get-TaxIdCheckDigit {
 }
 
 function Get-DeTaxId {
-    # Steuer-ID: 11 Ziffern, erste nicht 0, unter den ersten zehn genau eine Ziffer doppelt, Pruefziffer MOD 11,10.
+    # Tax ID: 11 digits, the first not 0, among the first ten exactly one digit twice, check digit MOD 11,10.
     param([Parameter(Mandatory)] $Rng)
     $pool = @(0..9 | Sort-Object { $Rng.Next() })
     $digits = @($pool[0..8]) + @($pool[$Rng.Next(0, 9)])
@@ -3252,8 +3252,8 @@ function Get-DeTaxId {
 }
 
 function Get-DeSocialNumber {
-    # Rentenversicherungsnummer: Bereich, Geburtsdatum TTMMJJ, Anfangsbuchstabe des Geburtsnamens,
-    # Seriennummer (00-49 maennlich, 50-99 weiblich), Pruefziffer.
+    # Pension insurance number: area, date of birth DDMMYY, initial letter of the birth name,
+    # serial number (00-49 male, 50-99 female), check digit.
     param([Parameter(Mandatory)] $Rng, [Parameter(Mandatory)][datetime] $BirthDate, [Parameter(Mandatory)][string] $Surname, [bool] $Female)
     $area = '{0:D2}' -f (Get-RandomEntry $Rng @(12, 13, 15, 23, 24, 25, 28, 65))
     $serial = if ($Female) { 50 + $Rng.Next(0, 50) } else { $Rng.Next(0, 50) }
@@ -3270,7 +3270,7 @@ function Get-DeSocialNumber {
 }
 
 function Get-DeIban {
-    # Deutsche IBAN mit korrekter Pruefziffer (MOD 97) und BLZ 9xxxxxxx (nicht vergebenes Clearinggebiet).
+    # German IBAN with a correct check digit (MOD 97) and bank code 9xxxxxxx (unassigned clearing area).
     param([Parameter(Mandatory)] $Rng)
     $blz = '9' + (-join (1..7 | ForEach-Object { $Rng.Next(0, 10) }))
     $account = -join (1..10 | ForEach-Object { $Rng.Next(0, 10) })
@@ -3282,8 +3282,8 @@ function Get-DeIban {
 }
 
 function Get-GbTaxReference {
-    # Unique Taxpayer Reference (HMRC): 10 Ziffern, die erste ist die Pruefziffer ueber die Ziffern 2-10
-    # (Gewichte 6,7,8,9,10,5,4,3,2, Rest MOD 11 ueber Tabelle).
+    # Unique Taxpayer Reference (HMRC): 10 digits, the first is the check digit over digits 2-10
+    # (weights 6,7,8,9,10,5,4,3,2, remainder MOD 11 through a table).
     param([Parameter(Mandatory)] $Rng)
     $digits = @(1..9 | ForEach-Object { $Rng.Next(0, 10) })
     $weights = 6, 7, 8, 9, 10, 5, 4, 3, 2
@@ -3295,8 +3295,8 @@ function Get-GbTaxReference {
 }
 
 function Get-GbInsuranceNumber {
-    # National Insurance number: zwei Buchstaben (ohne D, F, I, Q, U, V; zweiter auch ohne O; nicht BG, GB, NK, KN,
-    # TN, NT, ZZ), sechs Ziffern, Endbuchstabe A-D.
+    # National Insurance number: two letters (without D, F, I, Q, U, V; the second also without O; not BG, GB, NK, KN,
+    # TN, NT, ZZ), six digits, final letter A-D.
     param([Parameter(Mandatory)] $Rng)
     $first = 'ABCEGHJKLMNOPRSTWXYZ'
     $second = 'ABCEGHJKLMNPRSTWXYZ'
@@ -3305,14 +3305,14 @@ function Get-GbInsuranceNumber {
 }
 
 function Get-GbPassportNumber {
-    # Britischer Reisepass: neun Ziffern; fuer die Musterperson eine feste Nummer.
+    # British passport: nine digits; a fixed number for the specimen person.
     param([Parameter(Mandatory)] $Rng, [switch] $Specimen)
     if ($Specimen) { return '123456789' }
     '{0}{1}' -f (1 + $Rng.Next(0, 9)), (-join (1..8 | ForEach-Object { $Rng.Next(0, 10) }))
 }
 
 function Get-GbIban {
-    # Britische IBAN: Bankkuerzel XMPL (fiktiv), Sort Code, Kontonummer, Pruefziffer MOD 97 (Buchstaben A=10 bis Z=35).
+    # British IBAN: bank code XMPL (fictional), sort code, account number, check digit MOD 97 (letters A=10 to Z=35).
     param([Parameter(Mandatory)] $Rng)
     $bank = 'XMPL'
     $sortCode = '{0}{1}' -f (10 + $Rng.Next(0, 90)), (-join (1..4 | ForEach-Object { $Rng.Next(0, 10) }))
@@ -3325,8 +3325,8 @@ function Get-GbIban {
 }
 
 function Get-NationalId {
-    # Landesspezifische Kennung nach Locale.Country: TaxId, Social, IdCard oder Iban.
-    # Ein weiteres Land braucht hier einen eigenen Zweig (gleiche Reihenfolge der Zufallszahlen ist nicht noetig).
+    # Country-specific identifier by Locale.Country: TaxId, Social, IdCard or Iban.
+    # Another country needs its own branch here (the same order of random numbers is not necessary).
     param(
         [Parameter(Mandatory)][ValidateSet('TaxId', 'Social', 'IdCard', 'Iban')][string] $Kind,
         [Parameter(Mandatory)] $Rng,
@@ -3352,7 +3352,7 @@ function Get-NationalId {
                 'Iban' { return Get-GbIban $Rng }
             }
         }
-        default { throw "Locale.Country '$($Locale.Country)' wird nicht unterstuetzt (Get-NationalId)." }
+        default { throw "Locale.Country '$($Locale.Country)' is not supported (Get-NationalId)." }
     }
 }
 
@@ -3362,15 +3362,15 @@ function Get-CreditCard {
 }
 
 function Get-Dial {
-    # Durchwahl-Format (Sites[].Dial) zum Standort oder Ort; sonst die Zentrale.
+    # Extension format (Sites[].Dial) for the site or town; otherwise the head office.
     param([string] $Place)
     if ($Place -and $DialByPlace.ContainsKey($Place)) { return $DialByPlace[$Place] }
     $HqSite.Dial
 }
 
 function Get-DramaPhone {
-    # Rufnummern fuer Medienproduktionen (Bundesnetzagentur, Mitteilung 148/2021): Festnetz aus Sites[].Dial,
-    # Mobil aus Locale.Mobiles. Private Nummern ab 600, damit sie nicht mit den Firmennummern kollidieren.
+    # Numbers for media productions (Bundesnetzagentur, notice 148/2021): landline from Sites[].Dial,
+    # mobile from Locale.Mobiles. Private numbers from 600, so that they do not collide with the company numbers.
     param([Parameter(Mandatory)] $Rng, [string] $City = $HqSite.City, [switch] $Mobile)
     if ($Mobile) {
         $range = $Locale.Mobiles[$Rng.Next(0, $Locale.Mobiles.Count)]
@@ -3387,13 +3387,13 @@ function Get-PrivateMail {
 }
 
 function Get-PersonProfile {
-    # Stabile Stammdaten einer Person (gleicher Schluessel = gleiche Daten in allen Dokumenten).
+    # Stable master data of a person (same key = same data in all documents).
     param([Parameter(Mandatory)][string] $Key, [Parameter(Mandatory)][string] $GivenName, [Parameter(Mandatory)][string] $Surname, [int] $BirthYear = 1985, [string] $City = $HqSite.City, [bool] $Female = $false)
     $hash = 0
     foreach ($ch in $Key.ToCharArray()) { $hash = ($hash * 31 + [int]$ch) % 1000003 }
     $rng = Get-Rng -Index $hash -Salt 71
     $birth = (New-Object -TypeName DateTime -ArgumentList $BirthYear, 1, 1).AddDays($rng.Next(0, 365))
-    # Musterperson des Landes (Locale.Specimen): amtliche Musternummer und Geburtsdatum des Musterausweises.
+    # Specimen person of the country (Locale.Specimen): official specimen number and date of birth of the specimen card.
     $isSpecimen = [bool]$Locale.Specimen -and (('{0} {1}' -f $GivenName, $Surname) -eq $Locale.Specimen.Name)
     if ($isSpecimen) { $birth = [datetime]::ParseExact($Locale.Specimen.Birth, 'yyyy-MM-dd', $Inv) }
     @{
@@ -3419,14 +3419,14 @@ function Get-PersonProfile {
 }
 
 #endregion
-#region Welt: Korpus, Personen, Kunden, CI, Texte
+#region World: corpus, persons, customers, CI, texts
 
 function Import-SampleCorpus {
-    # Korpus aus -CorpusPath (lokal/Tests) oder aus der userData der VM (gzip-JSON, per IMDS).
+    # Corpus from -CorpusPath (local/tests) or from the userData of the VM (gzip JSON, by IMDS).
     $target = Join-Path $ScriptDir 'corpus'
     if (-not $CorpusPath) {
         try {
-            # IMDS ist kurz nach dem Start oder bei Last nicht immer sofort erreichbar: bis zu fuenf Versuche.
+            # Shortly after the start or under load IMDS is not always reachable at once: up to five attempts.
             for ($attempt = 1; ; $attempt++) {
                 try {
                     $request = [Net.WebRequest]::Create('http://169.254.169.254/metadata/instance/compute/userData?api-version=2021-01-01&format=text')
@@ -3441,7 +3441,7 @@ function Import-SampleCorpus {
                 }
                 catch {
                     if ($attempt -ge 5) { throw }
-                    Write-LabLog "userData (IMDS) nicht lesbar, Versuch $attempt/5: $($_.Exception.Message)"
+                    Write-LabLog "userData (IMDS) not readable, attempt $attempt/5: $($_.Exception.Message)"
                     Start-Sleep -Seconds 15
                 }
             }
@@ -3453,29 +3453,29 @@ function Import-SampleCorpus {
             $json = [Text.Encoding]::UTF8.GetString($output.ToArray()) | ConvertFrom-Json
             New-Item -Path $target -ItemType Directory -Force | Out-Null
             foreach ($property in $json.PSObject.Properties) { Write-Utf8File -Path (Join-Path $target $property.Name) -Content $property.Value }
-            Write-LabLog "Textkorpus aus userData gelesen ($(@($json.PSObject.Properties).Count) Dateien)."
+            Write-LabLog "Text corpus read from userData ($(@($json.PSObject.Properties).Count) files)."
         }
         catch {
-            Write-LabLog "WARNING: userData nicht lesbar ($($_.Exception.Message)), nutze vorhandene Kopie."
+            Write-LabLog "WARNING: userData not readable ($($_.Exception.Message)), using the existing copy."
         }
         $script:CorpusPath = $target
     }
     $files = @(Get-ChildItem -Path $CorpusPath -Filter '*.psd1' -File)
-    if (-not ($files | Where-Object Name -EQ 'Company.psd1')) { throw "Textkorpus fehlt: $CorpusPath\Company.psd1" }
+    if (-not ($files | Where-Object Name -EQ 'Company.psd1')) { throw "Text corpus missing: $CorpusPath\Company.psd1" }
     $script:C = Import-PowerShellDataFile -Path (Join-Path $CorpusPath 'Company.psd1')
     $script:L = $C.Labels
     $script:F = $C.FolderNames
-    # Alles Sprach- und Landesabhaengige kommt aus dem Korpus (siehe scripts/data/README.md).
+    # Everything that depends on language and country comes from the corpus (see scripts/data/README.md).
     $script:Locale = $C.Locale
     $script:Culture = [Globalization.CultureInfo]::GetCultureInfo($Locale.Culture)
     $script:Paths = $C.Paths
     $script:Roles = $C.Roles
     $script:Office = $C.Office
     $script:Patterns = $C.Patterns
-    # Name eines Bereichs im Archiv = letzter Teil seines Pfads (Abteilungen\Buchhaltung -> Buchhaltung).
+    # Name of an area in the archive = last part of its path (Abteilungen\Buchhaltung -> Buchhaltung).
     $script:AreaName = @{}
     foreach ($key in $Paths.Keys) { $AreaName[$key] = ($Paths[$key] -split '\\')[-1] }
-    # Anrede im Kontakt (Locale.Salutations), z. B. "Frau " vor dem Namen.
+    # Salutation in the contact (Locale.Salutations), e.g. "Frau " before the name.
     $script:SalutationPattern = '^({0}) ' -f ((@($Locale.Salutations.Keys) | ForEach-Object { [regex]::Escape($_) }) -join '|')
     $script:T = @{}
     foreach ($file in $files | Where-Object Name -Like 'Texts-*') {
@@ -3490,7 +3490,7 @@ function Test-Female {
 }
 
 function Initialize-World {
-    # Personen (aktuell und ehemalig), Kunden, Standorte; Daten relativ zum Stichtag.
+    # Persons (current and former), customers, sites; dates relative to the reference date.
     $labUsers = (Import-PowerShellDataFile -Path $LabUsersPath).Users
     $script:People = @(foreach ($e in $C.Employees) {
             $lab = $labUsers | Where-Object SamAccountName -EQ $e.Sam | Select-Object -First 1
@@ -3503,7 +3503,7 @@ function Initialize-World {
             @{
                 Sam = $e.Sam; GivenName = $given; Surname = $surname; Name = "$given $surname"; Initials = ('{0}{1}' -f $given[0], $surname[0]).ToLowerInvariant()
                 Role = $e.Role; Department = $e.Department; Site = $e.Site; Salary = $e.Salary; Born = $e.Born; Grade = $e.Grade
-                # Female im Drehbuch schlaegt die Erkennung am Vornamen (Patterns.Female), z. B. fuer Megan oder Lee.
+                # Female in the script beats the detection by first name (Patterns.Female), e.g. for Megan or Lee.
                 Entry = $entryDate; Leave = $leaveDate; Lab = [bool]$lab; Female = $(if ($e.ContainsKey('Female')) { [bool]$e.Female } else { Test-Female $given })
             }
         })
@@ -3511,7 +3511,7 @@ function Initialize-World {
     foreach ($p in $People) { $PeopleBySam[$p.Sam] = $p }
     $script:SiteOpened = @{}
     foreach ($site in $C.Company.Sites) { $SiteOpened[$site.Name] = $Reference.AddDays( - [int]($site.OpenedYearsAgo * 365)) }
-    # Zentrale (Key HQ) und Niederlassung (Key Branch); Durchwahl je Standortname und Ort.
+    # Head office (key HQ) and branch (key Branch); extension per site name and town.
     $script:HqSite = $C.Company.Sites | Where-Object Key -EQ 'HQ' | Select-Object -First 1
     $script:BranchSite = $C.Company.Sites | Where-Object Key -EQ 'Branch' | Select-Object -First 1
     $script:DialByPlace = @{}
@@ -3523,14 +3523,14 @@ function Initialize-World {
 }
 
 function Get-ActivePerson {
-    # Personen, die am Datum beschaeftigt sind; optional Standort/Abteilung.
+    # Persons employed on the date; optionally site/department.
     param([datetime] $Date, [string] $Site = '', [string] $Department = '')
     @($People | Where-Object { $_.Entry -le $Date -and (-not $_.Leave -or $_.Leave -gt $Date) -and (-not $Site -or $_.Site -eq $Site) -and (-not $Department -or $_.Department -eq $Department) })
 }
 
 function Get-Person {
-    # Bevorzugt die genannte Person (bei einer Liste, z. B. Roles mit Nachfolge, die erste am Datum beschaeftigte),
-    # sonst jemand Aktives vom Standort.
+    # Prefers the named person (for a list, e.g. Roles with a successor, the first one employed on the date),
+    # otherwise someone active from the site.
     param($Sam, [datetime] $Date, [string] $Site = $HqSite.Name, $Rng)
     foreach ($candidate in @($Sam)) {
         $p = $PeopleBySam[[string]$candidate]
@@ -3548,7 +3548,7 @@ function Test-CustomerActive {
 }
 
 function Get-DocumentCi {
-    # CI zum Datum: vor dem Rebranding alt, danach neu; mit Logo (PNG), Kopf- und Fusszeilen des Standorts.
+    # CI for the date: old before the rebranding, new after it; with logo (PNG), headers and footers of the site.
     param([datetime] $Date, [string] $Site = $HqSite.Name)
     $old = ($Reference - $Date).TotalDays -gt ($C.Ci.RebrandYearsAgo * 365)
     $key = '{0}|{1}|{2}' -f $old, $Site, ($Date -lt $Reference.AddDays( - [int]((5 * 365))))
@@ -3557,7 +3557,7 @@ function Get-DocumentCi {
     $base = if ($old) { $C.Ci.Old } else { $C.Ci.New }
     $siteData = $C.Company.Sites | Where-Object Name -EQ $Site | Select-Object -First 1
     if (-not $siteData) { $siteData = $C.Company.Sites[0] }
-    # Vor dem Umzug (Move vor 5 Jahren) die alte Adresse der Zentrale (OldStreet).
+    # Before the move (Move 5 years ago) the old address of the head office (OldStreet).
     $street = if ($siteData.OldStreet -and $Date -lt $Reference.AddDays( - 5 * 365)) { $siteData.OldStreet } else { $siteData.Street }
     $ci = @{
         Primary = $base.Primary; Accent = $base.Accent; Light = $base.Light; Dark = $base.Dark; Font = $base.Font; TitleFont = $base.TitleFont; Mark = $base.Mark
@@ -3577,7 +3577,7 @@ function Get-DocumentCi {
 }
 
 function Get-TextRecord {
-    # Eintrag einer Art; bevorzugt passende Branche und Stimme, faellt auf allgemeine Eintraege zurueck.
+    # Entry of a kind; prefers the matching industry and voice, falls back to general entries.
     param([Parameter(Mandatory)][string] $Kind, [Parameter(Mandatory)] $Rng, [string] $Industry = '', [string] $Voice = '', [hashtable] $Where = @{})
     $all = @($T[$Kind])
     if (-not $all) { return @{ Text = '' } }
@@ -3596,8 +3596,8 @@ function Get-SampleText {
 }
 
 function Get-Salutation {
-    # Kontakt "<Anrede> [Titel] Vorname Nachname" -> Locale.Salutations[<Anrede>] [Titel] Nachname,
-    # z. B. "Frau Dr. Karin Vogt" -> "Sehr geehrte Frau Dr. Vogt". Ohne bekannte Anrede Labels.Salutation.
+    # Contact "<salutation> [title] first name last name" -> Locale.Salutations[<salutation>] [title] last name,
+    # e.g. "Frau Dr. Karin Vogt" -> "Sehr geehrte Frau Dr. Vogt". Without a known salutation Labels.Salutation.
     param([string] $Contact)
     $parts = $Contact -split ' '
     $title = ($parts | Where-Object { $_ -match $Patterns.AcademicTitle }) -join ' '
@@ -3607,7 +3607,7 @@ function Get-Salutation {
 }
 
 function Get-TextContext {
-    # Platzhalterwerte fuer Texte (siehe scripts/data/README.md).
+    # Placeholder values for texts (see scripts/data/README.md).
     param([Parameter(Mandatory)] $Rng, [datetime] $Date, $Customer = $null, [string] $Project = '', $Author = $null, $Colleague = $null)
     if (-not $Author) { $Author = Get-Person $Roles.Ceo $Date $HqSite.Name $Rng }
     if (-not $Colleague) {
@@ -3627,7 +3627,7 @@ function Get-TextContext {
         Mitarbeiter = $Colleague.Name; Bewerber = ('{0} {1}' -f (Get-RandomEntry $Rng $C.FirstNames), (Get-RandomEntry $Rng $C.LastNames))
         Eintritt = (Format-LocalDate $Colleague.Entry); Austritt = $(if ($Colleague.Leave) { Format-LocalDate $Colleague.Leave } else { Format-LocalDate $Date })
         Kunde = ''; KundeKurz = ''; Anrede = $L.Salutation; Ansprechpartner = ''; Branche = ''; Produkt = ''; Stadt = $HqSite.City; Claim = ''; Motiv = ''
-        # Branchen-ID fuer die Textauswahl (Industry in Texts-*.psd1); Branche ist der Anzeigename.
+        # Industry ID for the text selection (Industry in Texts-*.psd1); Branche is the display name.
         Industry = ''
     }
     if ($Customer) {
@@ -3648,7 +3648,7 @@ function ConvertFrom-HexColor {
 #endregion
 
 function Get-PostalCode {
-    # Plausible Postleitzahl je Ort (Locale.PostalCodes: Format, Minimum, Anzahl); sonst Locale.PostalCode.
+    # Plausible postcode per town (Locale.PostalCodes: format, minimum, count); otherwise Locale.PostalCode.
     param([Parameter(Mandatory)] $Rng, [string] $City)
     if ($City -and $Locale.PostalCodes.ContainsKey($City)) {
         $range = $Locale.PostalCodes[$City]
@@ -3658,8 +3658,8 @@ function Get-PostalCode {
 }
 
 function Get-ScanProfile {
-    # Scanprofil je Datum: bis zum Scanner-Wechsel der alte Kopierer (200 dpi, oft grau, schief, Rauschen),
-    # danach das Multifunktionsgeraet (150 dpi, Farbe, sauberer). Gelocht wird nur, was abgeheftet war.
+    # Scan profile per date: until the scanner change the old copier (200 dpi, often gray, skewed, noise),
+    # after that the multifunction device (150 dpi, color, cleaner). Only what was filed is punched.
     param([Parameter(Mandatory)] $Rng, [datetime] $Date)
     $sign = if ($Rng.Next(0, 2) -eq 0) { -1 } else { 1 }
     if ($Date -lt $ScannerDate) {
@@ -3671,7 +3671,7 @@ function Get-ScanProfile {
 }
 
 function Get-DistinctSampleText {
-    # Mehrere verschiedene Texte einer Art (so viele, wie der Korpus hergibt).
+    # Several different texts of one kind (as many as the corpus provides).
     param([Parameter(Mandatory)][string] $Kind, [Parameter(Mandatory)] $Rng, [hashtable] $Context = @{}, [int] $Count = 2)
     $texts = [System.Collections.Generic.List[string]]::new()
     for ($try = 0; $try -lt $Count * 6 -and $texts.Count -lt $Count; $try++) {
@@ -3680,9 +3680,9 @@ function Get-DistinctSampleText {
     }
     , $texts.ToArray()
 }
-#region Gestaltung: Entwuerfe, Druckdaten, Moodboard, Folien (Anzeigelisten in Punkt)
+#region Design: drafts, print data, mood board, slides (display lists in points)
 
-# Masse der Werbemittel je Motifs[].Format (Punkt) und Aufloesung fuer Entwurf und Druckdaten.
+# Dimensions of the advertising media per Motifs[].Format (points) and resolution for draft and print data.
 $ShapeSizes = @{
     Flyer         = @{ W = 420; H = 595; DraftDpi = 90; PrintDpi = 300 }
     Poster        = @{ W = 1684; H = 2384; DraftDpi = 30; PrintDpi = 150 }
@@ -3690,7 +3690,7 @@ $ShapeSizes = @{
     Ad            = @{ W = 595; H = 842; DraftDpi = 80; PrintDpi = 300 }
     SocialPost    = @{ W = 540; H = 540; DraftDpi = 96; PrintDpi = 144; Online = $true }
     Banner        = @{ W = 900; H = 300; DraftDpi = 96; PrintDpi = 160; Online = $true }
-    # Grossformate 1:1 mit niedriger Aufloesung, wie im Digitaldruck ueblich.
+    # Large formats 1:1 with low resolution, as usual in digital printing.
     TradeShowWall = @{ W = 8504; H = 7087; DraftDpi = 6; PrintDpi = 50 }
     SiteSign      = @{ W = 8504; H = 5669; DraftDpi = 6; PrintDpi = 50 }
     Vehicle       = @{ W = 12756; H = 5102; DraftDpi = 5; PrintDpi = 40 }
@@ -3708,7 +3708,7 @@ function Get-MixedColor {
 }
 
 function Add-WrappedItem {
-    # Mehrzeiliger Text als Anzeigeliste; liefert die Y-Position unter dem Text.
+    # Multi-line text as a display list; returns the Y position below the text.
     param($Items, [string] $Text, [double] $X, [double] $Y, [double] $Width, [double] $Size, [bool] $Bold, [int[]] $Color, [int] $MaxLines = 6, [string] $Family = '')
     $lines = Split-TextLine $Text $Size $Bold $Width
     if ($lines.Count -gt $MaxLines) { $lines = $lines[0..($MaxLines - 1)] }
@@ -3720,8 +3720,8 @@ function Add-WrappedItem {
 }
 
 function Get-DesignItem {
-    # Werbemittel eines Kunden: Variante A (Bild oben), B (Vollflaeche mit Band), C (geteilt).
-    # Stage Draft = Entwurf mit Bildplatzhaltern und Vermerk, Final = Druckdaten mit Schnittmarken.
+    # Advertising medium of a customer: variant A (image on top), B (full area with band), C (split).
+    # Stage Draft = draft with image placeholders and a note, Final = print data with crop marks.
     param([Parameter(Mandatory)] $Ctx, [Parameter(Mandatory)] $Customer, [double] $W, [double] $H, [string] $Variant = 'A', [string] $Stage = 'Draft', [int] $Seed = 1, [string] $Motif = '', [datetime] $Date)
     $rng = Get-Rng -Index $Seed -Salt 23
     $colors = $Customer.Colors -split ' '
@@ -3783,8 +3783,8 @@ function Get-DesignItem {
 $LoremIpsum = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.'
 
 function Get-BrochurePageItem {
-    # Seite einer mehrseitigen Drucksache (A4). Seite 1 = Titel wie das Werbemittel, letzte Seite = Rueckseite
-    # mit Kontakt, dazwischen Innenseiten mit Bildflaeche, Ueberschrift und zwei Spalten. Entwurf: Blindtext und Platzhalter.
+    # Page of a multi-page printed product (A4). Page 1 = title like the advertising medium, last page = back page
+    # with contact, in between inner pages with image area, heading and two columns. Draft: dummy text and placeholders.
     param([Parameter(Mandatory)] $Ctx, [Parameter(Mandatory)] $Customer, [double] $W, [double] $H, [int] $Page, [int] $PageCount, [string] $Variant = 'A', [string] $Stage = 'Draft', [int] $Seed = 1, [datetime] $Date)
     if ($Page -eq 1) { return Get-DesignItem $Ctx $Customer $W $H $Variant $Stage $Seed 'Brochure' $Date }
     $rng = Get-Rng -Index ($Seed * 31 + $Page) -Salt 29
@@ -3821,7 +3821,7 @@ function Get-BrochurePageItem {
         $y = Add-WrappedItem $items $headline $m $y ($W - 2 * $m) 20 $true $c1 2
         $y += 8
         $lines = if ($imageTop) { 18 } else { 28 }
-        # Je Spalte zwei Absaetze; im Entwurf Blindtext.
+        # Two paragraphs per column; dummy text in the draft.
         $paragraphs = if ($imageTop) { 2 } else { 4 }
         $left = if ($draft) { (@($LoremIpsum) * $paragraphs) -join "`n`n" } else { (Get-DistinctSampleText 'AdCopy' $rng $Ctx $paragraphs) -join "`n`n" }
         $right = if ($draft) { "$LoremIpsum`n`n$LoremIpsum" } else { (Get-DistinctSampleText 'AdCopy' $rng $Ctx 2) -join "`n`n" }
@@ -3844,7 +3844,7 @@ function Get-BrochurePageItem {
 }
 
 function Get-WebPageItem {
-    # Screendesign einer Website-Seite: Navigation, Buehne, Teaser, Fusszeile. Entwurf = Wireframe in Grau.
+    # Screen design of a website page: navigation, stage, teasers, footer. Draft = wireframe in gray.
     param([Parameter(Mandatory)] $Ctx, [Parameter(Mandatory)] $Customer, [double] $W, [double] $H, [int] $Page, [int] $PageCount, [string] $Stage = 'Draft', [int] $Seed = 1, [datetime] $Date)
     $rng = Get-Rng -Index ($Seed * 37 + $Page) -Salt 31
     $colors = $Customer.Colors -split ' '
@@ -3905,7 +3905,7 @@ function Get-WebPageItem {
 }
 
 function Get-ProofItem {
-    # Proof-Vermerk der Druckerei am Seitenrand (Auftrag, Seite, Datum, Labels.ProofNote).
+    # Proof note of the print shop at the page edge (order, page, date, Labels.ProofNote).
     param([double] $W, [double] $H, [string] $Job, [int] $Page, [int] $PageCount, [datetime] $Date)
     $u = [Math]::Min($W, $H)
     $size = [Math]::Max(6, $u * 0.014)
@@ -3921,7 +3921,7 @@ function Get-ProofItem {
 }
 
 function Get-MoodboardItem {
-    # Moodboard: Farbpalette, Texturen, Typografie, Stichworte.
+    # Mood board: color palette, textures, typography, keywords.
     param([Parameter(Mandatory)] $Ctx, [Parameter(Mandatory)] $Customer, [int] $Seed, $Ci)
     $colors = $Customer.Colors -split ' '
     $c1 = ConvertFrom-HexColor $colors[0]
@@ -3950,7 +3950,7 @@ function Get-MoodboardItem {
 }
 
 function Get-SlideItem {
-    # Folie 16:9 (960 x 540 Punkt) fuer den PDF-Export einer Praesentation.
+    # Slide 16:9 (960 x 540 points) for the PDF export of a presentation.
     param([Parameter(Mandatory)] $Slide, [Parameter(Mandatory)] $Ci, [int] $Number, [string] $Footer)
     $items = [System.Collections.Generic.List[object]]::new()
     $items.Add(@{ K = 'Rect'; X = 0; Y = 0; W = 960; H = 540; Color = @(255, 255, 255) })
@@ -3989,10 +3989,10 @@ function Get-SlideItem {
 }
 
 #endregion
-#region Bausteine: gemeinsame Helfer und Kundenprojekt
+#region Building blocks: shared helpers and customer project
 
 function Get-DocModel {
-    # Gemeinsames Modell fuer DOCX und PDF (Seitenumbruch); Sender Company/Foreign/None.
+    # Shared model for DOCX and PDF (page break); Sender Company/Foreign/None.
     param([string] $Title, $Author, [datetime] $Created, [datetime] $Modified, $Ci, [string] $SenderKind = 'Company', $Foreign = $null, [string] $Marking = $null, [string] $Classification = $null, $LastBy = $null)
     @{
         Title = $Title; Author = $Author.Name; LastModifiedBy = $(if ($LastBy) { $LastBy.Name } else { $Author.Name }); Created = $Created; Modified = $Modified
@@ -4004,14 +4004,14 @@ function Get-DocModel {
 }
 
 function Add-Block {
-    # Baustein an ein Dokumentmodell anhaengen; T = Typ (Title, Para, Table, Address ...).
+    # Appends a building block to a document model; T = type (Title, Para, Table, Address ...).
     param([Parameter(Mandatory)] $Model, [Parameter(Mandatory)][string] $Type, [hashtable] $Data = @{})
     $Data['T'] = $Type
     $Model.Blocks.Add($Data)
 }
 
 function Get-LetterModel {
-    # Geschaeftsbrief: Anschrift, Betreff, Anrede, Text aus dem Korpus, Gruss mit Name.
+    # Business letter: address, subject, salutation, text from the corpus, closing with name.
     param($Record, [hashtable] $Context, $Author, [datetime] $Date, $Ci, [string[]] $Address)
     $subject = Expand-SampleText $Record.Subject $Context
     $letter = Get-DocModel -Title $subject -Author $Author -Created $Date -Modified $Date -Ci $Ci
@@ -4026,14 +4026,14 @@ function Get-LetterModel {
 }
 
 function Add-DocComment {
-    # Kommentar am zuletzt hinzugefuegten Block.
+    # Comment on the block added last.
     param($Model, $Person, [datetime] $Date, [string] $Text)
     if (-not $Text) { return }
     $Model.Comments.Add(@{ Author = $Person.Name; Initials = $Person.Initials.ToUpperInvariant(); Date = $Date; Text = $Text; Block = $Model.Blocks.Count - 1 })
 }
 
 function Add-Spec {
-    # Datei in die Liste der Einheit; Aenderungszeit nach Art realistisch versetzt.
+    # File into the list of the unit; modification time shifted realistically by kind.
     param($List, [string] $Path, [string] $Kind, [datetime] $Date, $Rng, [hashtable] $Data = @{}, [int] $EditMinutes = -1)
     if ($Date -ge $Reference) { return }
     if ($EditMinutes -lt 0) { $EditMinutes = if ($Kind -in 'docx', 'xlsx', 'pptx') { $Rng.Next(15, 480) } else { $Rng.Next(1, 6) } }
@@ -4045,7 +4045,7 @@ function Add-Spec {
 }
 
 function Get-WorkDate {
-    # Folgetermin: Werktage, Buerozeit, ab und zu spaet abends vor einer Abgabe.
+    # Follow-up date: workdays, office hours, now and then late in the evening before a deadline.
     param([datetime] $From, $Rng, [int] $MinDays, [int] $MaxDays)
     $d = $From.Date.AddDays($Rng.Next($MinDays, $MaxDays + 1))
     if ($d.DayOfWeek -eq [DayOfWeek]::Saturday) { $d = $d.AddDays(2) }
@@ -4057,13 +4057,13 @@ function Get-WorkDate {
 function Get-ServiceLine {
     param([Parameter(Mandatory)] $Rng)
     $service = Get-RandomEntry $Rng $C.Services
-    # Menge nach Einheit (Labels.Hour, Day, Month): Stunden 2 bis 40, Tage und Monate 1 bis 3, sonst 1.
+    # Quantity by unit (Labels.Hour, Day, Month): hours 2 to 40, days and months 1 to 3, otherwise 1.
     $quantity = if ($service.Unit -eq $L.Hour) { $Rng.Next(2, 41) } elseif ($service.Unit -eq $L.Day -or $service.Unit -eq $L.Month) { $Rng.Next(1, 4) } else { 1 }
     @{ Text = $service.Text; Qty = $quantity; Unit = $service.Unit; Price = [Math]::Round(($service.Min + $Rng.NextDouble() * ($service.Max - $service.Min)) / 5) * 5 }
 }
 
 function Add-PositionTable {
-    # Positionen mit Netto, USt und Gesamt; liefert den Gesamtbetrag.
+    # Items with net, VAT and total; returns the total amount.
     param([Parameter(Mandatory)] $Model, [Parameter(Mandatory)][object[]] $Lines)
     $rows = [System.Collections.Generic.List[object]]::new()
     $net = 0.0
@@ -4085,7 +4085,7 @@ function Add-PositionTable {
 }
 
 function Get-CalculationModel {
-    # Kalkulation mit echten Formeln (Menge x Satz, Summen, Marge).
+    # Calculation with real formulas (quantity x rate, sums, margin).
     param($Lines, [string] $Title, $Author, $Ci)
     $rows = [System.Collections.Generic.List[object]]::new()
     $rows.Add(@{ Style = 'Title'; Cells = @(@{ V = $Title }) })
@@ -4113,7 +4113,7 @@ function Build-ProjectUnit {
     $customer = $Unit.Customer
     $name = $Unit.Project
     $year = $Reference.Year - $Unit.YearsAgo
-    # Startmonat nach Patterns.Seasons (erster Treffer auf den Projektnamen, plus Zufall unter Spread), sonst zufaellig.
+    # Start month by Patterns.Seasons (first match on the project name, plus randomness within Spread), otherwise random.
     $month = 0
     foreach ($season in $Patterns.Seasons) {
         if ($name -match $season.Match) {
@@ -4124,7 +4124,7 @@ function Build-ProjectUnit {
     if (-not $month) { $month = 1 + $rng.Next(0, 11) }
     $start = (New-Object -TypeName DateTime -ArgumentList $year, $month, (1 + $rng.Next(0, 27))).AddHours(8 + $rng.Next(0, 9)).AddMinutes($rng.Next(0, 60))
     if ($start -ge $Reference.AddDays(-2) -or $start -lt $Founded) { return , $specs.ToArray() }
-    # Kunden am Ort der Niederlassung betreut die Niederlassung, sobald es sie gibt.
+    # The branch looks after customers in the town of the branch, as soon as it exists.
     $site = if ($customer.City -eq $BranchSite.City -and $start -ge $SiteOpened[$BranchSite.Name]) { $BranchSite.Name } else { $HqSite.Name }
     $owner = Get-Person $customer.Owner $start $site $rng
     $team = @(Get-ActivePerson -Date $start -Site $owner.Site | Where-Object { $_.Sam -ne $owner.Sam -and $_.Department -eq 'Marketing' })
@@ -4139,12 +4139,12 @@ function Build-ProjectUnit {
     $lines = @(1..(3 + $rng.Next(0, 4)) | ForEach-Object { Get-ServiceLine $rng })
     $address = @($customer.Name, $customer.Contact, ($Locale.StreetLine -f (Get-RandomEntry (Get-Rng -Index $customer.Name.Length -Salt 29) $C.Streets), (3 + $customer.Name.Length)), ($Locale.CityLine -f (Get-PostalCode (Get-Rng -Index $customer.Domain.Length -Salt 31) $customer.City), $customer.City))
     $customerNo = '{0}{1}' -f $L.CustomerId, (10001 + $C.Customers.IndexOf($customer))
-    # Nummern von Angebot, Auftragsbestaetigung und Rechnung, z. B. AN-2024-0001.
+    # Numbers of quote, order confirmation and invoice, e.g. AN-2024-0001.
     $offerNo = $L.OfferId + $num
     $orderNo = $L.OrderId + $num
     $invoiceNo = $L.InvoiceId + $num
 
-    # Anfrage und Kalkulation
+    # Request and calculation
     $note = Get-DocModel -Title "$($L.Request) $($customer.Name)" -Author $owner -Created $start -Modified $start -Ci $ci -SenderKind 'None'
     Add-Block $note 'Title' @{ Text = ('{0}: {1}' -f $L.Request, $name) }
     Add-Block $note 'Para' @{ Text = (Get-SampleText 'RequestNote' $rng $ctx) }
@@ -4152,7 +4152,7 @@ function Build-ProjectUnit {
     $dOffer = Get-WorkDate $start $rng 2 6
     Add-Spec $specs ('{0}\{1}\{2}_{3}.xlsx' -f $base, $step[0], $L.Calculation, (ConvertTo-SafeName $name)) 'xlsx' $dOffer.AddHours(-2) $rng @{ Model = (Get-CalculationModel $lines ('{0} {1} {2}' -f $L.Calculation, $customer.Short, $name) $owner $ci) }
 
-    # Angebot (Word und PDF; PDF zusaetzlich in der Vertriebsablage)
+    # Quote (Word and PDF; PDF also in the sales folder)
     $offer = Get-DocModel -Title "$($L.Offer) $offerNo" -Author $owner -Created $dOffer -Modified $dOffer -Ci $ci
     Add-Block $offer 'Address' @{ Lines = $address }
     Add-Block $offer 'Info' @{ Rows = [ordered]@{ $L.Number = $offerNo; $L.Date = (Format-LocalDate $dOffer); $L.CustomerNo = $customerNo; $L.Project = $name } }
@@ -4177,7 +4177,7 @@ function Build-ProjectUnit {
         return , $specs.ToArray()
     }
 
-    # Auftragsbestaetigung, Briefing
+    # Order confirmation, briefing
     $dConfirm = Get-WorkDate $dOffer $rng 4 15
     $confirm = Get-DocModel -Title "$($L.Confirmation) $orderNo" -Author $owner -Created $dConfirm -Modified $dConfirm -Ci $ci
     Add-Block $confirm 'Address' @{ Lines = $address }
@@ -4200,7 +4200,7 @@ function Build-ProjectUnit {
     Add-DocComment $brief $colleague $dBrief.AddHours(3) (Get-SampleText 'InternalComment' $rng (Get-TextContext -Rng $rng -Date $dBrief -Customer $customer -Project $name -Author $colleague -Colleague $owner))
     Add-Spec $specs ('{0}\{1}\{2}_{3}.docx' -f $base, $step[1], $L.Briefing, (ConvertTo-SafeName $name)) 'docx' $dBrief $rng @{ Model = $brief }
 
-    # Konzept in drei Fassungen, Kommentare, Moodboard
+    # Concept in three versions, comments, mood board
     $dConcept = Get-WorkDate $dBrief $rng 6 12
     $versions = @('v1', 'v2', (Get-RandomEntry $rng @('final', 'final', $L.FinalNew, ('{0}_{1}' -f $L.FinalNew, $colleague.Initials))))
     $moodboard = $null
@@ -4233,9 +4233,9 @@ function Build-ProjectUnit {
         Add-Spec $specs ('{0}\{1}\{2}_{3}.pdf' -f $base, $step[2], $L.Moodboard, $short) 'pdfpages' $dBrief.AddDays(5) $rng @{ Pages = @(@{ W = 842; H = 595; Image = $moodboard }); Info = @{ Title = $L.Moodboard; Author = $colleague.Name; Creator = $L.LayoutApp } }
     }
 
-    # Entwuerfe, Korrektur, Freigabe, Druckdaten
+    # Drafts, correction, approval, print data
     $dDraft = Get-WorkDate $dConcept $rng 2 8
-    # Projekttypische Lieferungen (Messewand, Broschuere, Screendesign ...) plus allgemeine Werbemittel.
+    # Deliveries typical for the project (exhibition wall, brochure, screen design ...) plus general advertising media.
     $matched = @($C.Motifs | Where-Object { $_.Match -and $name -match $_.Match } | Select-Object -First 2)
     $pool = @($C.Motifs | Where-Object { -not $_.Match })
     $genericCount = if ($matched) { $rng.Next(0, 2) } else { 1 + $rng.Next(0, 3) }
@@ -4266,7 +4266,7 @@ function Build-ProjectUnit {
         if ($dPrint -gt $dZip) { $dZip = $dPrint }
         if (-not $finalImage -and $UseRaster) { $finalImage = Get-RenderedImage -Items (Get-DesignItem $ctx $customer $size.W $size.H $finalVariant 'Final' $Unit.Seed $motif.Format $dPrint) -W $size.W -H $size.H -Dpi ([Math]::Max(30, [int](1600 / [Math]::Max($size.W, $size.H) * 72))) -Quality 86 -Noise 1 }
     }
-    # Versand an die Druckerei: Paket der finalen Druckdaten (meist aufgehoben)
+    # Sending to the print shop: package of the final print data (usually kept)
     if ($printFiles.Count -gt 0 -and $rng.Next(0, 10) -lt 7) {
         Add-Spec $specs ('{0}\{1}\{2}_{3}_{4:yyyy-MM-dd}.zip' -f $base, $step[3], $L.PrintData, $short, $dZip) 'zip' $dZip.AddMinutes(20) $rng @{ Sources = $printFiles.ToArray() } -EditMinutes 1
     }
@@ -4287,7 +4287,7 @@ function Build-ProjectUnit {
     $release.Scan = Get-ScanProfile $rng $dRelease
     Add-Spec $specs ('{0}\{1}\{2}_{3}.pdf' -f $base, $step[3], $L.PrintRelease, $short) 'pdf' $dRelease $rng @{ Model = $release }
 
-    # Praesentation (PPTX und PDF-Export)
+    # Presentation (PPTX and PDF export)
     $dPres = Get-WorkDate $dDraft $rng 1 5
     $footer = '{0} {1} {2} {3} {4}' -f $C.Company.Short, $MidDot, $customer.Short, $MidDot, (Format-LocalDate $dPres)
     $slides = @(
@@ -4305,7 +4305,7 @@ function Build-ProjectUnit {
     Add-Spec $specs ('{0}\{1}\{2}.pptx' -f $base, $step[4], $presName) 'pptx' $dPres $rng @{ Model = $presModel }
     Add-Spec $specs ('{0}\{1}\{2}.pdf' -f $base, $step[4], $presName) 'slides' $dPres.AddMinutes(40) $rng @{ Slides = $slides; Ci = $ci; Footer = $footer; Info = @{ Title = $presModel.Title; Author = $owner.Name; Creator = 'Microsoft PowerPoint' } }
 
-    # Rechnung (auch in der Buchhaltung), Bericht, Pressemitteilung, Gewinnspiel
+    # Invoice (also in accounting), report, press release, prize draw
     $dInvoice = Get-WorkDate $dRelease $rng 7 25
     $invoice = Get-DocModel -Title "$($L.Invoice) $invoiceNo" -Author $owner -Created $dInvoice -Modified $dInvoice -Ci $ci
     Add-Block $invoice 'Address' @{ Lines = $address }
@@ -4319,9 +4319,9 @@ function Build-ProjectUnit {
     $accounting = Get-AreaPath $dInvoice ('{0}\{1}\{2}' -f $Paths.Accounting, $F.Outgoing, $year) ('{0}\{1}' -f $AreaName.Accounting, $F.Outgoing)
     Add-Spec $specs ('{0}\{1}' -f $accounting, $invoiceName) 'copy' $dInvoice.AddMinutes(5) $rng @{ Source = ('{0}\{1}\{2}' -f $base, $step[5], $invoiceName) }
 
-    # Korrespondenz: Brief an den Kunden, bei Druckprojekten gelegentlich an die Druckerei
+    # Correspondence: letter to the customer, for print projects occasionally to the print shop
     if ($rng.Next(0, 10) -lt 4 -and $T.LetterCustomer) {
-        # Nur projektbezogene Briefe; Rundbriefe wie Preisanpassungen gehoeren nicht in den Projektordner.
+        # Only project-related letters; circulars such as price adjustments do not belong in the project folder.
         $record = Get-RandomEntry $rng @($T.LetterCustomer | Where-Object { ('{0} {1}' -f $_.Subject, $_.Text) -match '\{Projekt\}' })
         $dLetter = if ($record.Subject -match $Patterns.Thanks) { Get-WorkDate $dInvoice $rng 3 10 } else { Get-WorkDate $dBrief $rng 2 12 }
         $letterCtx = Get-TextContext -Rng $rng -Date $dLetter -Customer $customer -Project $name -Author $owner
@@ -4336,7 +4336,7 @@ function Build-ProjectUnit {
         $printerAddress = @($printer.Name, ('www.{0}' -f $printer.Domain), $printer.City)
         Add-Spec $specs ('{0}\{1}\{2:yyyy-MM-dd}_{3}.docx' -f $base, $F.Letters, $dLetter, (ConvertTo-SafeName (Expand-SampleText $record.Subject $letterCtx))) 'docx' $dLetter $rng @{ Model = (Get-LetterModel $record $letterCtx $owner $dLetter $ci $printerAddress) }
     }
-    # Zahlungserinnerung und Mahnung, wenn der Kunde nicht zahlt
+    # Payment reminder and dunning letter, if the customer does not pay
     if ($rng.Next(0, 10) -lt 2 -and $T.Reminder) {
         $booker = Get-Person $Roles.Accountant $dInvoice $HqSite.Name $rng
         if ($booker.Department -ne 'Accounting') { $booker = $PeopleBySam[$Roles.Ceo] }
@@ -4395,7 +4395,7 @@ function Build-ProjectUnit {
 }
 
 function Get-RaffleModel {
-    # Gewinnspiel-Teilnehmende mit vollstaendigen Kontaktdaten - absichtlich nicht geloescht und ohne Kennzeichnung.
+    # Prize draw participants with complete contact data - deliberately not deleted and without labeling.
     param($Rng, $Author, $Ci, [string] $Project)
     $rows = [System.Collections.Generic.List[object]]::new()
     $rows.Add(@{ Style = 'Header'; Cells = @(@{ V = $L.Name }, @{ V = $L.Address }, @{ V = $L.BirthDate }, @{ V = $L.Email }, @{ V = $L.Phone }) })
@@ -4409,10 +4409,10 @@ function Get-RaffleModel {
 }
 
 #endregion
-#region Bausteine: Buchhaltung, Jahr, Ereignisse, IT und Branding
+#region Building blocks: accounting, year, events, IT and branding
 
 function Get-XlsxTable {
-    # Einfaches Blatt aus Kopf und Zeilen (Werte), optional mit Summenzeile ueber Spalte $SumColumn (1-basiert).
+    # Simple sheet from header and rows (values), optionally with a total row over column $SumColumn (1-based).
     param([string] $Title, $Author, $Ci, [string] $Sheet, [string[]] $Header, [object[]] $Rows, [int[]] $Widths, [string[]] $Formats = @(), [string] $Marking = $null, [string] $Classification = $null, [int] $SumColumn = 0)
     $out = [System.Collections.Generic.List[object]]::new()
     $out.Add(@{ Style = 'Header'; Cells = @($Header | ForEach-Object { @{ V = $_ } }) })
@@ -4432,7 +4432,7 @@ function Get-XlsxTable {
 }
 
 function Get-ReceiptSheetItem {
-    # A4-Blatt mit aufgeklebten Kassenbons eines Monats (Belegordner), Bons in Thermodruck-Optik.
+    # A4 sheet with stuck-on receipts of a month (receipt folder), receipts in thermal print look.
     param([Parameter(Mandatory)] $Rng, [datetime] $Month)
     $items = [System.Collections.Generic.List[object]]::new()
     $items.Add(@{ K = 'Rect'; X = 0; Y = 0; W = 595; H = 842; Color = @(255, 255, 255) })
@@ -4486,7 +4486,7 @@ function Get-IncomingInvoiceModel {
     Add-Block $model 'Address' @{ Lines = $Ci.HeaderLines }
     Add-Block $model 'Info' @{ Rows = [ordered]@{ $L.Number = $number; $L.Date = (Format-LocalDate $Date); $L.CustomerNo = ('{0}{1}' -f $L.SupplierRef, (20000 + $supplierIndex * 17)) } }
     Add-Block $model 'Title' @{ Text = "$($L.Invoice) $number" }
-    # Posten aus dem Drehbuch: Text|Preis von|Preis bis|Einheit|Menge bis
+    # Items from the script: text|price from|price to|unit|quantity up to
     $lines = @(foreach ($item in @(Get-RandomSubset $Rng $supplier.Items (1 + $Rng.Next(0, 3)))) {
             $part = $item -split '\|'
             $min = if ($part.Count -gt 1) { [double]::Parse($part[1], $Inv) } else { 25 }
@@ -4500,8 +4500,8 @@ function Get-IncomingInvoiceModel {
 }
 
 function Build-AccountingUnit {
-    # Ein Monat Buchhaltung: Eingangsrechnungen (Scans), Kontoauszug, BWA, Lohnjournal, Entgeltabrechnungen,
-    # Kreditkarte (quartalsweise), Reisekosten, Scan-Eingang.
+    # One month of accounting: incoming invoices (scans), bank statement, BWA, payroll journal, payslips,
+    # credit card (quarterly), travel expenses, scan inbox.
     param([Parameter(Mandatory)] $Unit)
     $specs = [System.Collections.Generic.List[object]]::new()
     $rng = Get-Rng -Index $Unit.Seed -Salt 211
@@ -4544,7 +4544,7 @@ function Build-AccountingUnit {
     Add-Block $bank 'Table' @{ Header = $null; Rows = @([string[]]@($L.OldBalance, (Format-Money $start)), [string[]]@($L.NewBalance, (Format-Money $balance))); Widths = @(0.7, 0.3); Align = 'RR'; BoldLast = $true; Plain = $true }
     $bank.Creator = $C.Company.Bank
     Add-Spec $specs ('{0}\{1:yyyy-MM}.pdf' -f (Get-AreaPath $end ('{0}\{1}\{2}' -f $bh, $F.Statements, $year) ('{0}\{1}' -f $AreaName.Accounting, $F.Statements)), $month) 'pdf' $end $rng @{ Model = $bank }
-    # Belegordner des Monats fuer die Steuerkanzlei: komplett gescannt, 300 dpi, gelocht, mit aufgeklebten Kassenbons.
+    # Receipt folder of the month for the tax office: completely scanned, 300 dpi, punched, with stuck-on receipts.
     $folder.Add($bank)
     $sheets = @(1..(1 + $rng.Next(0, 3)) | ForEach-Object { , (Get-ReceiptSheetItem $rng $month) })
     $folderDate = Get-WorkDate $end $rng 2 6
@@ -4553,7 +4553,7 @@ function Build-AccountingUnit {
     $folderScan.Holes = $true
     $folderPath = Get-AreaPath $folderDate ('{0}\{1}\{2}' -f $bh, $F.Receipts, $year) ('{0}\{1}' -f $AreaName.Accounting, $F.Receipts)
     Add-Spec $specs ('{0}\{1}_{2:yyyy-MM}.pdf' -f $folderPath, $F.Receipts, $month) 'scanbundle' $folderDate $rng @{ Models = $folder.ToArray(); Sheets = $sheets; Profile = $folderScan; Device = $folderScan.Device } -EditMinutes 2
-    # BWA der Steuerkanzlei
+    # BWA of the tax office
     $bwaDate = Get-WorkDate $end $rng 8 15
     $advisorLine = 'www.{0} {1} {2}' -f $TaxAdvisor.Domain, $MidDot, ((Get-Dial $TaxAdvisor.City) -f 310)
     $bwa = Get-DocModel -Title ('{0} {1:MM}/{1:yyyy}' -f $L.Bwa, $month) -Author @{ Name = $TaxAdvisor.Name } -Created $bwaDate -Modified $bwaDate -Ci $ci -SenderKind 'Foreign' -Foreign @{ Name = $TaxAdvisor.Name; Lines = @($advisorLine) } -Classification $L.Confidential
@@ -4564,7 +4564,7 @@ function Build-AccountingUnit {
     $bwaRows = for ($k = 0; $k -lt $C.BwaRows.Count; $k++) { , [string[]]@($C.BwaRows[$k], (Format-Money $values[$k]), (Format-Money ($values[$k] * $month.Month))) }
     Add-Block $bwa 'Table' @{ Header = [string[]]@($L.Kpi, $L.Month, $L.Cumulative); Rows = @($bwaRows); Widths = @(0.46, 0.27, 0.27); Align = 'LRR'; BoldLast = $true }
     Add-Spec $specs ('{0}\{1}_{2:yyyy-MM}.pdf' -f (Get-AreaPath $bwaDate ('{0}\{1}\{2}' -f $Paths.Management, $F.Bwa, $year) ('{0}\{1}' -f $AreaName.Management, $F.Bwa)), $L.BwaFile, $month) 'pdf' $bwaDate $rng @{ Model = $bwa }
-    # Lohnjournal und Entgeltabrechnungen (personenbezogen, streng vertraulich)
+    # Payroll journal and payslips (personal, strictly confidential)
     $secret = '{0} {1} {2}' -f $L.Secret, ([char]0x2013), $C.Departments.HR
     $payRows = foreach ($p in $staff) {
         $pdata = Get-PersonProfile -Key $p.Sam -GivenName $p.GivenName -Surname $p.Surname -BirthYear $p.Born -City $p.Site -Female $p.Female
@@ -4586,7 +4586,7 @@ function Build-AccountingUnit {
         $folder = '{0}\{1}\{2}, {3}\{4}\{5}' -f $Paths.HR, $F.Files, $p.Surname, $p.GivenName, $F.Payslips, $year
         Add-Spec $specs ('{0}\{1}_{2:yyyy-MM}.pdf' -f $folder, $L.PayslipFile, $month) 'pdf' $end $rng @{ Model = $slip }
     }
-    # Firmenkreditkarte (quartalsweise, Testkartennummer)
+    # Company credit card (quarterly, test card number)
     if ($month.Month % 3 -eq 0) {
         $card = Get-DocModel -Title $L.CreditCard -Author @{ Name = $C.Company.Bank } -Created $end -Modified $end -Ci $ci -SenderKind 'Foreign' -Foreign @{ Name = $C.Company.Bank; Lines = @($L.CreditCard) }
         Add-Block $card 'Info' @{ Rows = [ordered]@{ $L.CardNumber = (Get-CreditCard (Get-Rng -Index 7 -Salt 5)); $L.Holder = $PeopleBySam[$Roles.Ceo].Name; $L.Period = ('{0} {1}' -f $C.Months[$month.Month - 1], $year) } }
@@ -4595,7 +4595,7 @@ function Build-AccountingUnit {
         Add-Block $card 'Table' @{ Header = [string[]]@($L.Date, $L.Booking, $L.Amount); Rows = $cardRows; Widths = @(0.2, 0.55, 0.25); Align = 'LLR' }
         Add-Spec $specs ('{0}\{1}_{2:yyyy-MM}.pdf' -f (Get-AreaPath $end ('{0}\{1}\{2}' -f $bh, $F.CreditCard, $year) ('{0}\{1}' -f $AreaName.Accounting, $F.CreditCard)), $L.CreditCard, $month) 'pdf' $end $rng @{ Model = $card }
     }
-    # Reisekosten mit Belegscan
+    # Travel expenses with receipt scan
     if ($rng.Next(0, 3) -eq 0) {
         $traveller = Get-RandomEntry $rng $staff
         $date = Get-WorkDate $month $rng 0 25
@@ -4621,10 +4621,10 @@ function Build-AccountingUnit {
 }
 
 #endregion
-#region Bausteine: Personal, Bewerbungen, Basisordner
+#region Building blocks: personnel, applications, home folders
 
 function Build-PersonUnit {
-    # Personalakte (Personalbogen, Vertrag als Scan, Krankmeldungen, Gespraeche, Zeugnis/Abmahnung) und Basisordner.
+    # Personnel file (personnel form, contract as a scan, sick notes, reviews, reference/warning) and home folder.
     param([Parameter(Mandatory)] $Unit)
     $specs = [System.Collections.Generic.List[object]]::new()
     $p = $Unit.Person
@@ -4639,7 +4639,7 @@ function Build-PersonUnit {
     $ctx.Stelle = $p.Role
     $ctx.Betrag = Format-Money $p.Salary
 
-    # Personalbogen: alle Stammdaten (Ausweis, Steuer-ID, SV-Nummer, IBAN, Konfession)
+    # Personnel form: all master data (identity card, tax ID, social security number, IBAN, religion)
     $created = $p.Entry.AddDays(-$rng.Next(5, 20))
     $sheet = Get-DocModel -Title "$($L.PersonnelSheet) $($p.Name)" -Author $hr -Created $created -Modified $created -Ci $ci -SenderKind 'None' -Marking $secret -Classification $L.Secret
     Add-Block $sheet 'Title' @{ Text = "$($L.PersonnelSheet) $($p.Name)" }
@@ -4654,7 +4654,7 @@ function Build-PersonUnit {
     Add-Block $sheet 'Table' @{ Header = $null; Rows = @($rows | ForEach-Object { , [string[]]$_ }); Widths = @(0.35, 0.65); Align = 'LL' }
     Add-Spec $specs ('{0}\{1}.docx' -f $folder, $L.PersonnelSheet) 'docx' $created $rng @{ Model = $sheet }
 
-    # Arbeitsvertrag, unterschrieben und gescannt
+    # Employment contract, signed and scanned
     $contract = Get-DocModel -Title "$($L.Contract) $($p.Name)" -Author $hr -Created $created -Modified $created -Ci $ci -Classification $L.Secret
     Add-Block $contract 'Title' @{ Text = $L.Contract }
     Add-Block $contract 'Para' @{ Text = ('{0} {1} {2}' -f $C.Company.Name, $MidDot, $p.Name) }
@@ -4667,7 +4667,7 @@ function Build-PersonUnit {
     $contract.Scan = Get-ScanProfile $rng $created
     Add-Spec $specs ('{0}\{1}_{2}.pdf' -f $folder, $L.Contract, $p.Surname) 'pdf' $created.AddDays(3) $rng @{ Model = $contract }
 
-    # Krankmeldungen (Gesundheitsdaten, Art. 9 DSGVO)
+    # Sick notes (health data, Art. 9 GDPR)
     $end = if ($p.Leave) { $p.Leave } else { $Reference }
     $years = [Math]::Max(1, [int](($end - $p.Entry).TotalDays / 365))
     foreach ($n in 1..[Math]::Min(12, $rng.Next(0, $years + 2))) {
@@ -4679,7 +4679,7 @@ function Build-PersonUnit {
         $sick.Scan = Get-ScanProfile $rng $date
         Add-Spec $specs ('{0}\{1}\{2:yyyy-MM-dd}_{3}.pdf' -f $folder, $F.SickNotes, $date, $L.SickNote.Substring(0, 3)) 'pdf' $date.AddDays(2) $rng @{ Model = $sick }
     }
-    # Mitarbeitergespraeche, Abmahnung, Zeugnis
+    # Employee reviews, warning, reference
     foreach ($n in 1..[Math]::Min(4, $years)) {
         $date = Get-WorkDate $p.Entry.AddYears($n) $rng 0 40
         if ($date -ge $end) { break }
@@ -4708,7 +4708,7 @@ function Build-PersonUnit {
         }
     }
 
-    # Basisordner: Arbeitsnotizen in der eigenen Stimme, Privates (Verstoss gegen die IT-Richtlinie)
+    # Home folder: work notes in the person's own voice, private files (violation of the IT policy)
     if ($p.Sam -eq $Roles.Intern) { return , $specs.ToArray() }
     $homeFolder = '{0}\{1}' -f $Paths.Home, $p.Sam
     foreach ($n in 1..(4 + $rng.Next(0, 10))) {
@@ -4734,7 +4734,7 @@ function Build-PersonUnit {
 }
 
 function Build-ApplicationUnit {
-    # Bewerbungen eines Jahres: Unterlagen als Scan, Antworten, Uebersicht (Altlast: aelter als 6 Monate nicht geloescht).
+    # Applications of a year: documents as scans, replies, overview (legacy issue: older than 6 months, not deleted).
     param([Parameter(Mandatory)] $Unit)
     $specs = [System.Collections.Generic.List[object]]::new()
     $rng = Get-Rng -Index $Unit.Seed -Salt 401
@@ -4794,7 +4794,7 @@ function Build-ApplicationUnit {
 
 function Get-PolicyModel {
     param($Record, $Author, [datetime] $Date, [int] $Version)
-    # Record.Classification ist ein Schluessel in Labels (Public, Internal, Confidential, Secret).
+    # Record.Classification is a key in Labels (Public, Internal, Confidential, Secret).
     $classification = $L[$Record.Classification]
     $marking = if ($Record.Classification -in 'Confidential', 'Secret') { $classification } else { $null }
     $policyCtx = Get-TextContext -Rng (Get-Rng -Index $Version -Salt 3) -Date $Date -Author $Author
@@ -4819,13 +4819,13 @@ function Build-YearUnit {
     $boss = $PeopleBySam[$Roles.Ceo]
     $ci = Get-DocumentCi $jan $HqSite.Name
     $staff = Get-ActivePerson -Date $jan.AddMonths(6)
-    # Jahresauftakt der Geschaeftsleitung
+    # Kick-off of the year by the management
     $slides = @(@{ Layout = 'Title'; Title = ('{0} {1}' -f $F.Kickoff, $year); Subtitle = $C.Company.Name })
     foreach ($s in @($T.KickoffSlide)) { $slides += @{ Layout = 'Content'; Title = (Expand-SampleText $s.Title @{ Jahr = $year - 1 }); Bullets = @((Expand-SampleText $s.Text (Get-TextContext -Rng $rng -Date $jan -Author $boss)) -split "`n" | Where-Object { $_ }) } }
     $slides += @{ Layout = 'Closing'; Title = $L.Thanks; Subtitle = $boss.Name }
     $kick = @{ Title = ('{0} {1}' -f $F.Kickoff, $year); Author = $boss.Name; Company = $C.Company.Name; Ci = $ci; Wide = $true; Slides = $slides; Classification = $L.Confidential; Marking = $L.Confidential }
     Add-Spec $specs ('{0}\{1}\{1}_{2}.pptx' -f $Paths.Management, $F.Kickoff, $year) 'pptx' $jan $rng @{ Model = $kick }
-    # Einladungen Sommerfest und Weihnachtsfeier
+    # Invitations to the summer party and the Christmas party
     foreach ($occasion in 'Summer', 'Christmas') {
         $record = Get-TextRecord -Kind 'Announcement' -Rng $rng -Where @{ Event = $occasion }
         if (-not $record.Subject) { continue }
@@ -4837,7 +4837,7 @@ function Build-YearUnit {
         Add-Block $model 'Para' @{ Text = (Expand-SampleText $record.Text $eventCtx) }
         Add-Spec $specs ('{0}\{1}\{2}\{3:yyyy-MM-dd}_{4}.docx' -f $Paths.General, $F.Announcements, $year, $date, (ConvertTo-SafeName $subject)) 'docx' $date $rng @{ Model = $model }
     }
-    # Listen: Telefon, Kunden, Umsatz, Urlaub
+    # Lists: phone, customers, revenue, holidays
     $phoneRows = foreach ($p in $staff) { $pd = Get-PersonProfile -Key $p.Sam -GivenName $p.GivenName -Surname $p.Surname -BirthYear $p.Born -City $p.Site -Female $p.Female; , @($p.Name, $p.Role, $p.Site, ((Get-Dial $p.Site) -f (100 + [Math]::Abs($p.Sam.GetHashCode()) % 400)), $pd.Mobile) }
     Add-Spec $specs ('{0}\{1}_{2}.xlsx' -f $Paths.General, $L.PhoneList, $year) 'xlsx' $jan.AddDays(3) $rng @{ Model = (Get-XlsxTable -Title $L.PhoneList -Author $boss -Ci $ci -Sheet $L.PhoneList -Header @($L.Name, $L.Position, $L.Location, $L.Phone, $L.Mobile) -Rows @($phoneRows) -Widths @(24, 30, 12, 20, 20) -Classification $L.Internal) }
     $active = @($C.Customers | Where-Object { Test-CustomerActive $_ $Unit.YearsAgo })
@@ -4852,25 +4852,25 @@ function Build-YearUnit {
         $vacRows = foreach ($p in (Get-ActivePerson -Date $jan -Site $site.Name)) { $start = (New-Object -TypeName DateTime -ArgumentList $year, (6 + $rng.Next(0, 3)), (1 + $rng.Next(0, 20))); , @($p.Name, $start, $start.AddDays(7 + 7 * $rng.Next(0, 2)), [double](10 + $rng.Next(0, 10))) }
         Add-Spec $specs ('{0}\{1}_{2}_{3}.xlsx' -f $Paths.General, $L.Vacation, $site.Name, $year) 'xlsx' $jan.AddDays(10) $rng @{ Model = (Get-XlsxTable -Title $L.Vacation -Author $boss -Ci $ci -Sheet $L.Vacation -Header @($L.Name, $L.From, $L.To, $L.Days) -Rows @($vacRows) -Widths @(24, 12, 12, 8) -Formats @($null, 'Date', 'Date', 'Integer')) }
     }
-    # Richtlinien: Fassungen verteilt ueber die Jahre
+    # Policies: versions spread over the years
     $index = 0
     foreach ($policy in @($T.Policy)) {
         $index++
         if (($Unit.YearsAgo + $index) % 3 -ne 0) { continue }
         $date = Get-WorkDate $jan $rng 20 200
         $model = Get-PolicyModel $policy $boss $date (1 + [Math]::Floor((12 - $Unit.YearsAgo) / 3))
-        # Policy.Folder ist ein Schluessel in Paths (General, IT ...).
+        # Policy.Folder is a key in Paths (General, IT ...).
         $path = '{0}\{1}\{2}_{3}' -f $Paths[$policy.Folder], $F.Policies, (ConvertTo-SafeName $policy.Title), $year
         Add-Spec $specs "$path.docx" 'docx' $date $rng @{ Model = $model }
         if ($rng.Next(0, 2) -eq 0) { Add-Spec $specs "$path.pdf" 'pdf' $date.AddMinutes(20) $rng @{ Model = $model } }
     }
-    # Onboarding fuer neue Mitarbeitende des Jahres
+    # Onboarding for new employees of the year
     if (@($People | Where-Object { $_.Entry.Year -eq $year }) -and $T.OnboardingSlide) {
         $onboardingCtx = Get-TextContext -Rng $rng -Date $jan.AddDays(30) -Author (Get-Person $Roles.Office $jan $HqSite.Name $rng)
         $slides = @(@{ Layout = 'Title'; Title = $L.Welcome; Subtitle = $C.Company.Name }) + @($T.OnboardingSlide | ForEach-Object { @{ Layout = 'Content'; Title = (Expand-SampleText $_.Title $onboardingCtx); Bullets = @(((Expand-SampleText $_.Text $onboardingCtx) -split "`n") | Where-Object { $_ }) } })
         Add-Spec $specs ('{0}\{1}\{1}_{2}.pptx' -f $Paths.General, $F.Onboarding, $year) 'pptx' $jan.AddDays(30) $rng @{ Model = @{ Title = "$($L.Welcome) $year"; Author = (Get-Person $Roles.Office $jan $HqSite.Name $rng).Name; Company = $C.Company.Name; Ci = $ci; Wide = $true; Slides = $slides } }
     }
-    # Fehlablagen (Uebung Datenklassifizierung): Gehaltsliste ohne Kennzeichnung im Basisordner und im Marketing
+    # Misfiled documents (exercise data classification): salary list without labeling in the home folder and in marketing
     if ($Unit.YearsAgo -le 1) {
         $payRows = foreach ($p in $staff) { $pd = Get-PersonProfile -Key $p.Sam -GivenName $p.GivenName -Surname $p.Surname -BirthYear $p.Born -City $p.Site -Female $p.Female; , @($p.Name, $pd.Iban, [double]$p.Salary) }
         $payModel = Get-XlsxTable -Title ('{0} {1}' -f $L.SalaryList, $year) -Author $PeopleBySam[$Roles.ManagingDirector] -Ci $ci -Sheet $L.Payroll -Header @($L.Name, $L.Iban, $L.Gross) -Rows @($payRows) -Widths @(24, 30, 14) -Formats @($null, $null, 'Money') -SumColumn 3
@@ -4906,7 +4906,7 @@ function Build-EventUnit {
         Add-Spec $specs "$path.docx" 'docx' $date $rng @{ Model = $model }
         Add-Spec $specs "$path.pdf" 'pdf' $date.AddMinutes(10) $rng @{ Model = $model }
     }
-    # Vertrag zum Ereignis: Patterns.Agreements[Event] passt auf den Titel in Texts-Company.Agreement.
+    # Contract for the event: Patterns.Agreements[Event] matches the title in Texts-Company.Agreement.
     $agreementTitle = $Patterns.Agreements[$timelineEvent.Event]
     if ($agreementTitle) {
         $agreement = @($T.Agreement | Where-Object { $_.Title -match $agreementTitle }) | Select-Object -First 1
@@ -4951,7 +4951,7 @@ function Build-EventUnit {
 }
 
 function Build-TemplateSpec {
-    # Office-Vorlagen der neuen CI (echte Vorlagenformate).
+    # Office templates of the new CI (real template formats).
     param($Specs, [datetime] $Date, $Ci, $Rng)
     $author = $PeopleBySam[$Roles.Designer]
     $folder = '{0}\{1}' -f $Paths.General, $F.Templates
@@ -4971,7 +4971,7 @@ function Build-TemplateSpec {
 }
 
 function Build-MeetingUnit {
-    # Teambesprechungen eines Standorts in einem Jahr (alle zwei Wochen).
+    # Team meetings of a site in a year (every two weeks).
     param([Parameter(Mandatory)] $Unit)
     $specs = [System.Collections.Generic.List[object]]::new()
     $rng = Get-Rng -Index $Unit.Seed -Salt 701
@@ -5000,14 +5000,14 @@ function Build-MeetingUnit {
 }
 
 function Build-ItUnit {
-    # IT-Listen und Branding (einmal): Inventar, Lizenzen, alte Zugangsdaten (Altlast), Branding fuer Entra und Edge.
+    # IT lists and branding (once): inventory, licenses, old credentials (legacy issue), branding for Entra and Edge.
     param([Parameter(Mandatory)] $Unit)
     $specs = [System.Collections.Generic.List[object]]::new()
     $rng = Get-Rng -Index $Unit.Seed -Salt 801
     $date = $Reference.AddDays(-$rng.Next(20, 90)).Date.AddHours(10)
     $it = Get-Person $Roles.Office $date $HqSite.Name $rng
     $ci = Get-DocumentCi $date $HqSite.Name
-    # Zwei von drei Geraeten stehen in der Zentrale, eines in der Niederlassung (Sites[].Code im Geraetenamen).
+    # Two of three devices are in the head office, one in the branch (Sites[].Code in the device name).
     $devices = foreach ($n in 1..(14 + $rng.Next(0, 10))) { $type = Get-RandomEntry $rng $C.DeviceTypes; $site = if ($n % 3) { $HqSite } else { $BranchSite }; , @(('{0}-{1:D3}' -f $site.Code, $n), $type, ('10.0.1.{0}' -f (20 + $n)), $site.Name, (New-Object -TypeName DateTime -ArgumentList ($Reference.Year - $rng.Next(0, 6)), (1 + $rng.Next(0, 12)), 1)) }
     Add-Spec $specs ('{0}\{1}\{2}.xlsx' -f $Paths.IT, $F.Docs, $L.Inventory) 'xlsx' $date $rng @{ Model = (Get-XlsxTable -Title $L.Inventory -Author $it -Ci $ci -Sheet $L.Inventory -Header @($L.Hostname, $L.Device, $L.IpAddress, $L.Location, $L.Purchase) -Rows @($devices) -Widths @(14, 22, 14, 12, 12) -Formats @($null, $null, $null, $null, 'Date') -Classification $L.Internal) }
     $licenses = foreach ($s in $C.Software) { , @($s, [double]$rng.Next(2, 18), $Reference.AddDays($rng.Next(-60, 400)).Date) }
@@ -5019,7 +5019,7 @@ function Build-ItUnit {
 }
 
 function Build-BrandingSpec {
-    # Entra- und Edge-Branding aus derselben CI wie die Dokumente; Groessen und Grenzen nach Microsoft Learn.
+    # Entra and Edge branding from the same CI as the documents; sizes and limits according to Microsoft Learn.
     param($Specs, [datetime] $Date, $Rng)
     $ciNew = Get-DocumentCi $Reference $HqSite.Name
     $ciOld = Get-DocumentCi $Founded $HqSite.Name
@@ -5027,7 +5027,7 @@ function Build-BrandingSpec {
     $signet = { param($x, $y, $s, $neg) $p = Get-SignetPolygon $x $y $s; @(@{ K = 'Poly'; Points = $p[0]; Color = $(if ($neg) { @(255, 255, 255) } else { $ciNew.Primary }) }, @{ K = 'Poly'; Points = $p[1]; Color = $ciNew.Accent }) }
     $add = {
         param($name, $image, [int] $maxKb)
-        if ($image.Bytes.Length -gt $maxKb * 1024) { Write-LabLog "WARNING: Branding $name hat $([int]($image.Bytes.Length / 1KB)) KB (Grenze $maxKb KB)." }
+        if ($image.Bytes.Length -gt $maxKb * 1024) { Write-LabLog "WARNING: branding $name has $([int]($image.Bytes.Length / 1KB)) KB (limit $maxKb KB)." }
         Add-Spec $Specs "$folder\$name" 'bin' $Date $Rng @{ Bytes = $image.Bytes }
     }
     & $add 'favicon_32x32.png' (Export-BrandingPng -Items (& $signet 2 2 28 $false) -Width 32 -Height 32) 5
@@ -5054,17 +5054,17 @@ function Build-BrandingSpec {
 }
 
 #endregion
-#region Ablauf: Einheiten, Export, Worker, Kopien, Zeitstempel, Hauptablauf
+#region Process: units, export, workers, copies, timestamps, main process
 
 function Get-ProjectScale {
-    # Projekte je Kunde und Jahr vervielfachen, wenn das Ziel ueber der Kapazitaet einer einfachen Einheitenliste liegt
-    # (gemessen 2026-11-25: rund 68 GB eigene Dokumente mit Rastergrafik). Sonst fuellten nur Kopien das Ziel.
+    # Multiply projects per customer and year if the target is above the capacity of a simple unit list
+    # (measured 2026-11-25: about 68 GB of own documents with raster graphics). Otherwise only copies would fill the target.
     param([long] $UniqueTarget)
     [Math]::Max(1, [int][Math]::Ceiling(($UniqueTarget / 1GB) / $UnitCapacityGB))
 }
 
 function Get-TargetByte {
-    # Ziel in Byte: TargetSizeMB (Tests) vor TargetPercent (Anteil am Volume von TargetPath) vor TargetSizeGB.
+    # Target in bytes: TargetSizeMB (tests) before TargetPercent (share of the volume of TargetPath) before TargetSizeGB.
     if ($TargetSizeMB -gt 0) { return [long]$TargetSizeMB * 1MB }
     if ($TargetPercent -gt 0) { return [long]((Get-TargetVolume).TotalSize * $TargetPercent / 100) }
     [long]($TargetSizeGB * 1GB)
@@ -5075,13 +5075,13 @@ function Get-TargetVolume {
 }
 
 function Test-VolumeFull {
-    # Schutz vor voller Disk: Cluster-Verschnitt und MFT zaehlen nicht zum Ziel, belegen aber Platz.
+    # Protection against a full disk: cluster slack and MFT do not count toward the target, but take up space.
     $volume = Get-TargetVolume
     $volume.AvailableFreeSpace -lt $volume.TotalSize * $MinFreeShare
 }
 
 function Get-WorkUnit {
-    # Deterministische Einheitenliste. Kernbausteine zuerst, der Rest gemischt, damit jeder Anfang alle Jahre abdeckt.
+    # Deterministic unit list. Core building blocks first, the rest mixed, so that every beginning covers all years.
     param([int] $Scale = 1)
     $core = [System.Collections.Generic.List[object]]::new()
     $rest = [System.Collections.Generic.List[object]]::new()
@@ -5137,11 +5137,11 @@ function Write-FileTimestamp {
         $access = $Modified.AddDays([Math]::Min(30, ($Reference - $Modified).TotalDays) * 0.5)
         [IO.File]::SetLastAccessTime($Path, $access)
     }
-    catch { Write-Verbose -Message "Zeitstempel nicht gesetzt: $Path" }
+    catch { Write-Verbose -Message "Timestamp not set: $Path" }
 }
 
 function Export-PagePdf {
-    # Seiten aus Anzeigelisten (gerastert oder als Vektor) zu einem PDF.
+    # Pages from display lists (rasterized or as vectors) into one PDF.
     param([string] $Path, [object[]] $Pages, [hashtable] $Info)
     $out = [System.Collections.Generic.List[object]]::new()
     foreach ($page in $Pages) {
@@ -5160,10 +5160,10 @@ function Export-PagePdf {
 }
 
 function Export-Spec {
-    # Schreibt eine Datei (atomar ueber Temp-Datei) und liefert ihre Groesse; vorhandene Dateien bleiben (Wiederaufnahme).
+    # Writes a file (atomically through a temp file) and returns its size; existing files stay (resumption).
     param([Parameter(Mandatory)] $Spec)
     $full = Join-SamplePath $TargetPath $Spec.Path
-    if ($full.Length -gt 245) { Write-Verbose -Message "Pfad zu lang: $full"; return 0 }
+    if ($full.Length -gt 245) { Write-Verbose -Message "Path too long: $full"; return 0 }
     if ([IO.File]::Exists($full)) { return (New-Object -TypeName System.IO.FileInfo -ArgumentList $full).Length }
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($full))
     $tmp = $full + $TempSuffix
@@ -5174,7 +5174,7 @@ function Export-Spec {
         { $_ -in 'pptx', 'potx' } { $Spec.Model.Created = $Spec.Created; $Spec.Model.Modified = $Spec.Modified; if ($_ -eq 'potx') { $Spec.Model.Template = $true }; Write-PptxFile -Path $tmp -Model $Spec.Model }
         'pdf' { Export-FlowPdf -Path $tmp -Model $Spec.Model }
         'design' {
-            # Druckdaten mit feinem Korn und hoher Qualitaet (gross wie echte Druck-PDFs), Entwuerfe klein.
+            # Print data with fine grain and high quality (as large as real print PDFs), drafts small.
             $size = $ShapeSizes[$Spec.Motif.Format]
             $info.Title = '{0} {1}' -f $Spec.Motif.Name, $Spec.Customer.Short
             $pageProfile = switch ($Spec.Stage) {
@@ -5211,7 +5211,7 @@ function Export-Spec {
             [IO.File]::Copy($source, $tmp, $true)
         }
         'scanbundle' {
-            # Mehrere Dokumente als ein Scan (Belegordner): Seiten aller Modelle plus Belegblaetter.
+            # Several documents as one scan (receipt folder): pages of all models plus receipt sheets.
             $pages = [System.Collections.Generic.List[object]]::new()
             foreach ($model in $Spec.Models) {
                 $layout = Build-FlowPage $model
@@ -5222,7 +5222,7 @@ function Export-Spec {
             Export-PagePdf -Path $tmp -Pages $pages.ToArray() -Info $info
         }
         'zip' {
-            # Paket fuer die Druckerei aus bereits geschriebenen Dateien der Einheit.
+            # Package for the print shop from files of the unit that are already written.
             $sources = @($Spec.Sources | ForEach-Object { Join-SamplePath $TargetPath $_ } | Where-Object { [IO.File]::Exists($_) })
             if (-not $sources) { return 0 }
             $stream = [IO.File]::Open($tmp, [IO.FileMode]::Create)
@@ -5247,7 +5247,7 @@ function Export-Spec {
 $ProgressSeen = @{}
 
 function Get-UniqueProgress {
-    # Summe der Worker-Fortschritte. Schreibt ein Worker gerade, gilt sein zuletzt gelesener Stand.
+    # Sum of the worker progress. If a worker is writing, its last read state counts.
     $sum = 0L
     foreach ($file in [IO.Directory]::GetFiles($ProgressDir, 'worker-*.txt')) {
         try {
@@ -5261,7 +5261,7 @@ function Get-UniqueProgress {
 }
 
 function Write-WorkerProgress {
-    # Atomar ueber Temp-Datei, mit Wiederholung, falls ein anderer Prozess gerade liest.
+    # Atomically through a temp file, with a retry in case another process is reading.
     param([string] $Path, [string] $Text)
     for ($try = 1; $try -le 20; $try++) {
         try {
@@ -5272,7 +5272,7 @@ function Write-WorkerProgress {
         }
         catch [IO.IOException] { Start-Sleep -Milliseconds (50 * $try) }
     }
-    Write-LabLog "WARNING: Fortschritt nicht geschrieben: $Path"
+    Write-LabLog "WARNING: progress not written: $Path"
 }
 
 function Invoke-WorkerLoop {
@@ -5282,24 +5282,24 @@ function Invoke-WorkerLoop {
     $bytes = 0L; $files = 0; $failed = 0
     for ($i = $WorkerIndex; $i -lt $units.Count; $i += $Count) {
         if ((Get-UniqueProgress) -ge $UniqueTarget) { break }
-        if (Test-VolumeFull) { Write-LabLog ('Volume fast voll (unter {0:P0} frei), Worker {1} stoppt.' -f $MinFreeShare, $WorkerIndex); break }
+        if (Test-VolumeFull) { Write-LabLog ('Volume almost full (less than {0:P0} free), worker {1} stops.' -f $MinFreeShare, $WorkerIndex); break }
         try { $specs = Build-Unit $units[$i] }
-        catch { $failed++; Write-LabLog "WARNING: Einheit $i ($($units[$i].Type)) nicht gebaut: $($_.Exception.Message) $($_.ScriptStackTrace)"; continue }
+        catch { $failed++; Write-LabLog "WARNING: unit $i ($($units[$i].Type)) not built: $($_.Exception.Message) $($_.ScriptStackTrace)"; continue }
         foreach ($spec in $specs) {
             try { $bytes += Export-Spec $spec; $files++ }
             catch {
                 $failed++
                 Write-LabLog "WARNING: [$($units[$i].Type)/$($spec.Kind)] $($spec.Path): $($_.Exception.Message) $($_.ScriptStackTrace -split "`n" | Select-Object -First 2)"
-                if ($failed -gt 50 -and $failed -gt $files) { throw "Zu viele Fehler ($failed), letzter: $($_.Exception.Message)" }
+                if ($failed -gt 50 -and $failed -gt $files) { throw "Too many errors ($failed), last one: $($_.Exception.Message)" }
             }
         }
         Write-WorkerProgress $progressFile ('{0} {1} {2}' -f $bytes, $files, $i)
     }
-    Write-LabLog ('Worker {0} fertig: {1:N1} GB in {2} Dateien, {3} Fehler.' -f $WorkerIndex, ($bytes / 1GB), $files, $failed)
+    Write-LabLog ('Worker {0} done: {1:N1} GB in {2} files, {3} errors.' -f $WorkerIndex, ($bytes / 1GB), $files, $failed)
 }
 
 function Get-BackupDate {
-    # Quartalssicherung nach dem Aenderungsdatum (z. B. Sicherung_2021-06-30).
+    # Quarterly backup by the modification date (e.g. Sicherung_2021-06-30).
     param([datetime] $Date)
     $quarterEnd = (New-Object -TypeName DateTime -ArgumentList $Date.Year, ([Math]::Ceiling($Date.Month / 3) * 3), 1).AddMonths(1).AddDays(-1)
     if ($quarterEnd -ge $Reference) { $quarterEnd = $Reference.AddDays(-7) }
@@ -5307,7 +5307,7 @@ function Get-BackupDate {
 }
 
 function Invoke-DuplicatePass {
-    # Kopien wie auf echten Servern: Basisordner, "Kopie von", Versionen, Quartalssicherungen im Archiv.
+    # Copies as on real servers: home folders, "Copy of", versions, quarterly backups in the archive.
     param([long] $TargetBytes)
     $files = @([IO.Directory]::GetFiles($TargetPath, '*', [IO.SearchOption]::AllDirectories) | Where-Object { -not $_.EndsWith($TempSuffix) } | ForEach-Object { New-Object -TypeName System.IO.FileInfo -ArgumentList $_ })
     $total = ($files | Measure-Object -Property Length -Sum).Sum
@@ -5319,7 +5319,7 @@ function Invoke-DuplicatePass {
     $attempts = 0
     while ($total -lt $TargetBytes -and $attempts -lt 400000 -and $sources) {
         $attempts++
-        if (($attempts % 500) -eq 0 -and (Test-VolumeFull)) { Write-LabLog ('Volume fast voll (unter {0:P0} frei), keine weiteren Kopien.' -f $MinFreeShare); break }
+        if (($attempts % 500) -eq 0 -and (Test-VolumeFull)) { Write-LabLog ('Volume almost full (less than {0:P0} free), no further copies.' -f $MinFreeShare); break }
         $src = $sources[$rng.Next(0, $sources.Count)]
         $relative = $src.FullName.Substring($TargetPath.Length).TrimStart('\', '/')
         $kind = $rng.Next(0, 10)
@@ -5339,7 +5339,7 @@ function Invoke-DuplicatePass {
 }
 
 function Sync-FolderTimestamp {
-    # Ordner: Erstellt = aeltestes, Geaendert = juengstes Kind (tiefste Ordner zuerst).
+    # Folders: created = oldest, modified = newest child (deepest folders first).
     $dirs = @([IO.Directory]::GetDirectories($TargetPath, '*', [IO.SearchOption]::AllDirectories) | Sort-Object { $_.Length } -Descending)
     foreach ($dir in $dirs) {
         $children = @([IO.Directory]::GetFileSystemEntries($dir))
@@ -5350,7 +5350,7 @@ function Sync-FolderTimestamp {
             [IO.Directory]::SetCreationTime($dir, $created[0])
             [IO.Directory]::SetLastWriteTime($dir, $times[-1])
         }
-        catch { Write-Verbose -Message "Ordnerzeit nicht gesetzt: $dir" }
+        catch { Write-Verbose -Message "Folder time not set: $dir" }
     }
 }
 
@@ -5361,7 +5361,7 @@ function Write-SampleStatus {
 }
 
 function Initialize-Generator {
-    # Gemeinsame Vorbereitung fuer Haupt- und Worker-Prozess.
+    # Shared preparation for the main and the worker process.
     if (-not $LabUsersPath) { $script:LabUsersPath = Join-Path $ScriptDir 'LabUsers.psd1' }
     if (-not $TargetPath) {
         $fs = Import-PowerShellDataFile -Path (Join-Path $ScriptDir 'FileServer.psd1')
@@ -5390,9 +5390,9 @@ function Invoke-MainPhase {
     $targetBytes = Get-TargetByte
     $uniqueTarget = [long]($targetBytes * (1 - $DuplicateShare))
     $count = if ($WorkerCount -gt 0) { $WorkerCount } else { [Environment]::ProcessorCount }
-    Write-LabLog ("Start: Ziel {0:N1} GB ({1:N1} GB eigene Dokumente), Stichtag {2:yyyy-MM-dd}, {3} Worker, Raster {4}." -f ($targetBytes / 1GB), ($uniqueTarget / 1GB), $Reference, $count, $UseRaster)
+    Write-LabLog ("Start: target {0:N1} GB ({1:N1} GB own documents), reference date {2:yyyy-MM-dd}, {3} workers, raster {4}." -f ($targetBytes / 1GB), ($uniqueTarget / 1GB), $Reference, $count, $UseRaster)
     $isSystem = $IsWindowsHost -and [Security.Principal.WindowsIdentity]::GetCurrent().IsSystem
-    if ($isSystem) { try { Add-MpPreference -ExclusionPath $TargetPath; Write-LabLog 'Defender-Ausschluss waehrend der Erzeugung gesetzt.' } catch { Write-LabLog "Defender-Ausschluss nicht gesetzt: $($_.Exception.Message)" } }
+    if ($isSystem) { try { Add-MpPreference -ExclusionPath $TargetPath; Write-LabLog 'Defender exclusion set during the generation.' } catch { Write-LabLog "Defender exclusion not set: $($_.Exception.Message)" } }
     foreach ($stale in [IO.Directory]::GetFiles($TargetPath, "*$TempSuffix", [IO.SearchOption]::AllDirectories)) { [IO.File]::Delete($stale) }
     foreach ($old in [IO.Directory]::GetFiles($ProgressDir, 'worker-*.txt')) { [IO.File]::Delete($old) }
     $deadline = if ($Continue -or $TimeBudgetMinutes -le 0) { [datetime]::MaxValue } else { (Get-Date).AddMinutes($TimeBudgetMinutes) }
@@ -5415,7 +5415,7 @@ function Invoke-MainPhase {
             Start-Sleep -Seconds 15
             $written = Get-UniqueProgress
             if ((Get-Date) -gt $lastLog.AddMinutes(1)) {
-                Write-LabLog ('Fortschritt: {0:N1} von {1:N1} GB, {2:N1} MB/s.' -f ($written / 1GB), ($uniqueTarget / 1GB), ($written / 1MB / [Math]::Max(1, $watch.Elapsed.TotalSeconds)))
+                Write-LabLog ('Progress: {0:N1} of {1:N1} GB, {2:N1} MB/s.' -f ($written / 1GB), ($uniqueTarget / 1GB), ($written / 1MB / [Math]::Max(1, $watch.Elapsed.TotalSeconds)))
                 Write-SampleStatus 'running' $written 0 $targetBytes
                 $lastLog = Get-Date
             }
@@ -5423,19 +5423,19 @@ function Invoke-MainPhase {
                 $workers | Where-Object { -not $_.HasExited } | ForEach-Object { Stop-Process -Id $_.Id -Force }
                 Register-ContinuationTask $copy $targetBytes
                 Write-SampleStatus 'continuing' $written 0 $targetBytes
-                Write-LabLog ('Note: Zeitbudget von {0} Minuten erreicht ({1:N1} GB). Der Task {2} setzt nach dem Start fort.' -f $TimeBudgetMinutes, ($written / 1GB), $TaskName)
+                Write-LabLog ('Note: time budget of {0} minutes reached ({1:N1} GB). The task {2} continues after the start.' -f $TimeBudgetMinutes, ($written / 1GB), $TaskName)
                 return
             }
         }
         $failedWorkers = @($workers | Where-Object { $_.ExitCode -ne 0 })
-        if ($failedWorkers.Count -eq $workers.Count) { throw 'Alle Worker sind mit Fehler beendet, siehe New-SampleDocuments-W*.log.' }
+        if ($failedWorkers.Count -eq $workers.Count) { throw 'All workers ended with errors, see New-SampleDocuments-W*.log.' }
     }
     $total = Invoke-DuplicatePass $targetBytes
     Sync-FolderTimestamp
     $fileCount = [IO.Directory]::GetFiles($TargetPath, '*', [IO.SearchOption]::AllDirectories).Count
     Write-SampleStatus 'done' $total $fileCount $targetBytes
-    Write-LabLog ('Fertig: {0:N1} GB in {1} Dateien nach {2:N0} Minuten.' -f ($total / 1GB), $fileCount, $watch.Elapsed.TotalMinutes)
-    if ($isSystem) { try { Remove-MpPreference -ExclusionPath $TargetPath } catch { Write-LabLog "Defender-Ausschluss nicht entfernt: $($_.Exception.Message)" } }
+    Write-LabLog ('Done: {0:N1} GB in {1} files after {2:N0} minutes.' -f ($total / 1GB), $fileCount, $watch.Elapsed.TotalMinutes)
+    if ($isSystem) { try { Remove-MpPreference -ExclusionPath $TargetPath } catch { Write-LabLog "Defender exclusion not removed: $($_.Exception.Message)" } }
     if (Get-Command -Name Get-ScheduledTask -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue }
 }
 
@@ -5452,8 +5452,8 @@ function Register-ContinuationTask {
 }
 
 function Enter-GeneratorLock {
-    # Nur eine Hauptinstanz je VM (Run Command, Fortsetzungs-Task, erneutes Deployment). Ein benannter Mutex wird
-    # beim Prozessende frei, auch nach einem Absturz. Zwei Minuten Wartezeit decken die Uebergabe an den Task ab.
+    # Only one main instance per VM (Run Command, continuation task, repeated deployment). A named mutex is
+    # released when the process ends, even after a crash. Two minutes of waiting cover the handover to the task.
     if (-not $IsWindowsHost) { return $true }
     $script:GeneratorMutex = New-Object -TypeName System.Threading.Mutex -ArgumentList $false, 'Global\TraineeLab-SampleDocuments'
     try { $acquired = $script:GeneratorMutex.WaitOne([TimeSpan]::FromMinutes(2)) }
@@ -5464,7 +5464,7 @@ function Enter-GeneratorLock {
 
 function Exit-GeneratorLock {
     if ($script:GeneratorMutex) {
-        try { $script:GeneratorMutex.ReleaseMutex() } catch { Write-LabLog "Sperre nicht freigegeben: $($_.Exception.Message)" }
+        try { $script:GeneratorMutex.ReleaseMutex() } catch { Write-LabLog "Lock not released: $($_.Exception.Message)" }
         $script:GeneratorMutex = $null
     }
 }
@@ -5473,7 +5473,7 @@ function Exit-GeneratorLock {
 
 try {
     if ($Worker -lt 0 -and -not (Enter-GeneratorLock)) {
-        Write-LabLog 'Eine andere Instanz erzeugt bereits Beispieldokumente, diese endet ohne Aenderung.'
+        Write-LabLog 'Another instance is already generating sample documents, this one ends without changes.'
         exit 0
     }
     Initialize-Generator

@@ -1,19 +1,19 @@
 <#
 .SYNOPSIS
-    Wartet auf der Exchange-VM, bis der Domain Controller vollstaendig bereit ist.
+    Waits on the Exchange VM until the domain controller is completely ready.
 
 .DESCRIPTION
-    Laeuft als Azure Managed Run Command (LocalSystem) vor dem Domaenenbeitritt.
-    Erneuert die DHCP-Lease (neuer DNS-Server aus dem VNet) und prueft in einer Schleife:
-      - DNS-Server der VM ist der DC
-      - SRV-Record _ldap._tcp.dc._msdcs.<Domain> ist aufloesbar
-      - Split-DNS-Record mail.<PublicDomainName> zeigt auf die Exchange-IP (PostReboot-Phase des DC fertig)
-      - LDAP-Bind mit dem Domain-Admin funktioniert
+    Runs as Azure Managed Run Command (LocalSystem) before the domain join.
+    Renews the DHCP lease (new DNS server from the VNet) and checks in a loop:
+      - the DNS server of the VM is the DC
+      - SRV record _ldap._tcp.dc._msdcs.<Domain> resolves
+      - split DNS record mail.<PublicDomainName> points to the Exchange IP (PostReboot phase of the DC finished)
+      - LDAP bind with the domain admin works
 
-    Das Skript enthaelt bewusst nur ASCII-Zeichen (Windows PowerShell 5.1).
+    The script deliberately contains only ASCII characters (Windows PowerShell 5.1).
 #>
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'AdminPasswordB64', Justification = 'Run Command uebergibt Parameter nur als String; Wert ist Base64 und kommt aus protectedParameters.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingUsernameAndPasswordParams', '', Justification = 'Run Command kann keine PSCredential uebergeben.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'AdminPasswordB64', Justification = 'Run Command passes parameters only as strings; the value is Base64 and comes from protectedParameters.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingUsernameAndPasswordParams', '', Justification = 'Run Command cannot pass a PSCredential.')]
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
@@ -55,41 +55,41 @@ function Write-LabLog {
 }
 
 function Test-DomainControllerReady {
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'Password', Justification = 'DirectoryEntry erwartet das Passwort als String.')]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'Password', Justification = 'DirectoryEntry expects the password as a string.')]
     [CmdletBinding()]
     param([Parameter(Mandatory)][string] $Password)
 
     $dnsServers = (Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object ServerAddresses).ServerAddresses
     if ($dnsServers -notcontains $DcIp) {
-        return "DNS-Server der VM ($($dnsServers -join ', ')) enthaelt den DC $DcIp noch nicht."
+        return "DNS server of the VM ($($dnsServers -join ', ')) does not contain the DC $DcIp yet."
     }
 
     $srv = Resolve-DnsName -Name "_ldap._tcp.dc._msdcs.$DomainName" -Type SRV -DnsOnly -ErrorAction SilentlyContinue
     if (-not ($srv | Where-Object Type -EQ 'SRV')) {
-        return "SRV-Record fuer $DomainName noch nicht aufloesbar."
+        return "SRV record for $DomainName does not resolve yet."
     }
 
     $mail = Resolve-DnsName -Name "mail.$PublicDomainName" -Type A -Server $DcIp -DnsOnly -ErrorAction SilentlyContinue
     if (($mail | Where-Object Type -EQ 'A').IPAddress -notcontains $ExchangeIp) {
-        return "Split-DNS-Record mail.$PublicDomainName zeigt noch nicht auf $ExchangeIp."
+        return "Split DNS record mail.$PublicDomainName does not point to $ExchangeIp yet."
     }
 
-    # UPN statt NETBIOS\Benutzer: von einem Rechner ausserhalb der Domain scheitert der Bind
-    # mit NetBIOS-Praefix gegen den Domain-FQDN (im Testdeployment nachgewiesen).
+    # UPN instead of NETBIOS\user: from a computer outside the domain the bind with a NetBIOS prefix
+    # against the domain FQDN fails (shown in a test deployment).
     $entry = New-Object -TypeName System.DirectoryServices.DirectoryEntry -ArgumentList "LDAP://$DomainName/RootDSE", "$AdminUser@$DomainName", $Password
     try {
         $entry.RefreshCache()
         $namingContext = $entry.Properties['defaultNamingContext'].Value
         if (-not $namingContext) {
-            return 'LDAP-Bind liefert keinen Naming Context.'
+            return 'LDAP bind returns no naming context.'
         }
     }
     catch {
-        return "LDAP-Bind als $AdminUser@$DomainName fehlgeschlagen: $($_.Exception.Message)"
+        return "LDAP bind as $AdminUser@$DomainName failed: $($_.Exception.Message)"
     }
     finally {
-        # psbase umgeht den DirectoryEntry-Adapter: Sonst sucht PowerShell "Dispose" als AD-Attribut,
-        # bindet dafuer erneut und ueberdeckt bei einem Fehler die eigentliche Meldung.
+        # psbase bypasses the DirectoryEntry adapter: otherwise PowerShell looks up "Dispose" as an AD attribute,
+        # binds again for it and hides the actual message on an error.
         try { $entry.psbase.Dispose() } catch { Write-Verbose -Message "Dispose: $($_.Exception.Message)" }
     }
 
@@ -99,7 +99,7 @@ function Test-DomainControllerReady {
 try {
     $password = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($AdminPasswordB64))
 
-    Write-LabLog 'Erneuere DHCP-Lease (DNS-Server aus dem VNet).'
+    Write-LabLog 'Renewing the DHCP lease (DNS server from the VNet).'
     & ipconfig.exe /renew | Out-Null
 
     $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
@@ -116,20 +116,20 @@ try {
         if (-not $reason) {
             break
         }
-        # Die VNet-DNS-Umstellung erreicht die VM erst mit einer neuen DHCP-Lease.
-        if ($reason -like 'DNS-Server der VM*' -and (Get-Date) -gt $lastRenew.AddMinutes(2)) {
-            Write-LabLog 'Erneuere DHCP-Lease erneut.'
+        # The VNet DNS change reaches the VM only with a new DHCP lease.
+        if ($reason -like 'DNS server of the VM*' -and (Get-Date) -gt $lastRenew.AddMinutes(2)) {
+            Write-LabLog 'Renewing the DHCP lease again.'
             & ipconfig.exe /renew | Out-Null
             $lastRenew = Get-Date
         }
         if ((Get-Date) -gt $deadline) {
-            throw "Domain Controller nach $TimeoutMinutes Minuten nicht bereit: $reason"
+            throw "Domain controller not ready after $TimeoutMinutes minutes: $reason"
         }
-        Write-LabLog "Warte: $reason"
+        Write-LabLog "Waiting: $reason"
         Start-Sleep -Seconds 20
     }
 
-    Write-LabLog "Domain Controller fuer $DomainName ist bereit."
+    Write-LabLog "Domain controller for $DomainName is ready."
     exit 0
 }
 catch {
