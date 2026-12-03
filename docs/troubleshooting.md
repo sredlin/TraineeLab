@@ -45,7 +45,7 @@ Test-ServiceHealth
 Get-Service MSExchange* | Where-Object { $_.StartType -eq 'Automatic' -and $_.Status -ne 'Running' } | Start-Service
 ```
 
-If services stay down, the DC is often unreachable: `nltest /dsgetdc:<k>.intern` on the Exchange server.
+If services stay down, the DC is often unreachable: `nltest /dsgetdc:<k>.internal` on the Exchange server.
 
 ## SYSVOL and NETLOGON missing on the DC
 

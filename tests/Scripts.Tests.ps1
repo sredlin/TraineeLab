@@ -426,6 +426,15 @@ Describe 'azuredeploy.json' {
         }
     }
 
+    It 'nutzt fuer die AD-Domain die reservierte Endung .internal' {
+        # .intern ist nicht reserviert; .internal hat die ICANN 2024 fuer private Netze reserviert.
+        $template.variables.adDomainName | Should -BeExactly "[format('{0}.internal', variables('traineeLower'))]"
+        # Test-LabDeployment liest die Domain aus dem Deployment statt sie selbst zu bilden.
+        $tool = Get-Content -Path (Join-Path $repoRoot 'tools/Test-LabDeployment.ps1') -Raw
+        $tool | Should -Not -Match '\.intern"'
+        $tool | Should -Match 'parameters\.domainName\.value'
+    }
+
     It 'bietet die Zeitzone der Abschaltzeit als Auswahl an (Standard W. Europe)' {
         $timeZone = $template.parameters.autoShutdownTimeZone
         $timeZone.defaultValue | Should -Be 'W. Europe Standard Time'

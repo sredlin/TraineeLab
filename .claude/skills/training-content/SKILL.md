@@ -39,7 +39,7 @@ Both types: `title`, `chapter`, `duration`, `last_reviewed` (YYYY-MM-DD, date of
 
 ## Lab facts
 
-- Placeholders as in `docs/`: `<k>` / `<K>` = trainee initials in lower / upper case, `<zone>` = parent DNS zone, `<tenant>` = Microsoft 365 demo tenant. Servers `<K>-DC01`, `<K>-DC02` (optional), `<K>-EX01`, `<K>-FS01`, `<K>-CL01`; AD domain `<k>.intern`; mail domain `<k>.<zone>`.
+- Placeholders as in `docs/`: `<k>` / `<K>` = trainee initials in lower / upper case, `<zone>` = parent DNS zone, `<tenant>` = Microsoft 365 demo tenant. Servers `<K>-DC01`, `<K>-DC02` (optional), `<K>-EX01`, `<K>-FS01`, `<K>-CL01`; AD domain `<k>.internal`; mail domain `<k>.<zone>`.
 - Verify every lab-specific statement against the repo: people, groups and departments in `scripts/data/{de,en}/LabUsers.psd1`; shares, folders, permissions and the built-in legacy issues in `scripts/data/{de,en}/FileServer.psd1`; optional components and parameters in `infra/main.bicep`.
 - Microsoft 365 topics (Microsoft Entra ID, SharePoint Online, Purview) run in the trainee's Microsoft 365 demo tenant, never in a company tenant.
 - Fictional data only from reserved ranges (see CLAUDE.md).

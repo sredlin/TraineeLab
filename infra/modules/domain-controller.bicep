@@ -32,7 +32,7 @@ param adminUsername string
 @secure()
 param adminPassword string
 
-@description('FQDN der AD-Domain, z. B. abc.intern.')
+@description('FQDN der AD-Domain, z. B. abc.internal.')
 param domainName string
 
 @description('NetBIOS-Name der AD-Domain.')

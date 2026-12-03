@@ -82,12 +82,15 @@ function Get-LabContext {
     $finalSize = "$($p.fileServerFinalVmSize.value)"
     # Wie in main.bicep: keine Verkleinerung bei gleicher Groesse oder wenn schon eine B-Serie bereitgestellt wird.
     $resizeTo = if ($finalSize -eq $vmSize -or $vmSize.StartsWith('Standard_B')) { '' } else { $finalSize }
+    # AD-Domain wie im Template: aus dem DC-Modul (steht ab dessen Start fest, die Ausgabe adDomain erst am Ende).
+    $dcModule = $deployments | Where-Object { $_.name -eq 'domain-controller' } | Select-Object -First 1
+    $domain = if ($dcModule) { "$($dcModule.properties.parameters.domainName.value)" } else { "$($main.properties.outputs.adDomain.value)" }
     [pscustomobject]@{
         Deployment           = $main
         Deployments          = $deployments
         Trainee              = $trainee
         Language             = "$($p.labLanguage.value)"
-        Domain               = "$trainee.intern"
+        Domain               = $domain
         Public               = "$trainee.$($p.parentDnsZoneName.value)"
         ParentZone           = "$($p.parentDnsZoneName.value)"
         ParentResourceGroup  = "$($p.parentDnsZoneResourceGroup.value)"

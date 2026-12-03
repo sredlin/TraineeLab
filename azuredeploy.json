@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.40.2.10011",
-      "templateHash": "6841435872599651378"
+      "templateHash": "8702866459604050114"
     },
     "name": "TraineeLab",
     "description": "Trainee lab of a fictional company in Azure: domain controller, Exchange Server SE and file server on Windows Server 2025 plus a Windows 11 client, fully configured (split DNS, certificate, URLs, mailboxes, sample data)."
@@ -16,7 +16,7 @@
       "minLength": 3,
       "maxLength": 3,
       "metadata": {
-        "description": "Initials of the trainee (3 letters a-z, e.g. abc). Used for names such as vm-abc-dc01 and ABC-DC01, the AD domain abc.intern and the subdomain abc.lab.example.com when parentDnsZoneName is lab.example.com."
+        "description": "Initials of the trainee (3 letters a-z, e.g. abc). Used for names such as vm-abc-dc01 and ABC-DC01, the AD domain abc.internal and the subdomain abc.lab.example.com when parentDnsZoneName is lab.example.com."
       }
     },
     "labLanguage": {
@@ -324,7 +324,7 @@
     "shutdownIsTime": "[if(variables('shutdownIsDigits'), and(less(int(substring(parameters('autoShutdownTime'), 0, 2)), 24), less(int(substring(parameters('autoShutdownTime'), 2, 2)), 60)), false())]",
     "shutdownTime": "[if(variables('shutdownIsTime'), parameters('autoShutdownTime'), fail(format('autoShutdownTime: \"{0}\" is not a time in HHmm format, e.g. 1900 for 7 pm', parameters('autoShutdownTime'))))]",
     "traineeUpper": "[toUpper(variables('traineeLower'))]",
-    "adDomainName": "[format('{0}.intern', variables('traineeLower'))]",
+    "adDomainName": "[format('{0}.internal', variables('traineeLower'))]",
     "publicDomainName": "[format('{0}.{1}', variables('traineeLower'), parameters('parentDnsZoneName'))]",
     "companyOu": "[format('LEARN-{0}', variables('traineeLower'))]",
     "addressPrefix": "10.0.0.0/16",
@@ -944,7 +944,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "8058433480711297122"
+              "templateHash": "2747615972125050866"
             }
           },
           "parameters": {
@@ -1006,7 +1006,7 @@
             "domainName": {
               "type": "string",
               "metadata": {
-                "description": "FQDN der AD-Domain, z. B. abc.intern."
+                "description": "FQDN der AD-Domain, z. B. abc.internal."
               }
             },
             "netbiosName": {
@@ -1652,7 +1652,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "8058433480711297122"
+              "templateHash": "2747615972125050866"
             }
           },
           "parameters": {
@@ -1714,7 +1714,7 @@
             "domainName": {
               "type": "string",
               "metadata": {
-                "description": "FQDN der AD-Domain, z. B. abc.intern."
+                "description": "FQDN der AD-Domain, z. B. abc.internal."
               }
             },
             "netbiosName": {

@@ -12,6 +12,7 @@ The history starts with the rebuild on 2026-11-22. The earlier Exchange 2016 lab
 
 - **Breaking:** the template checks three inputs before it creates anything: `trainee` must be three letters a-z, `allowedRdpSourcePrefix` must not be `*`, `Any`, `Internet` or a prefix ending in `/0`, and `autoShutdownTime` must be a time in `HHmm` format. A wrong value stops the deployment during validation with a message that names the parameter ([#17](https://github.com/sredlin/TraineeLab/pull/17)).
 - The descriptions that Azure shows on the network security rules and role assignments are in English ([#17](https://github.com/sredlin/TraineeLab/pull/17)).
+- **Breaking:** the AD domain is `<k>.internal` instead of `<k>.intern`. ICANN reserved `.internal` for private networks in 2024, `.intern` is not reserved. Labs deployed before keep `<k>.intern`; do not redeploy them with the new template, deploy a new lab instead ([#18](https://github.com/sredlin/TraineeLab/pull/18)).
 
 ## 2026-12-02
 
