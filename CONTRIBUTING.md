@@ -116,7 +116,7 @@ A new server or component touches several places. Use the file server as the mod
 - Choose the pull request template:
   - **Technical changes** (templates, scripts, tests, docs): the default template is filled in automatically.
   - **Training content**: add `?template=training.md` to the URL when opening the pull request, for example `https://github.com/sredlin/TraineeLab/compare/main...<your-branch>?template=training.md` (from a fork: `main...<your-user>:<your-branch>`), or run `gh pr create --template training.md`.
-- The CI must be green: *Bicep (Lint, Build, Abgleich)*, *PowerShell (Analyzer, Pester)* and *Windows PowerShell 5.1 (Analyzer, Pester)*. The maintainer merges with a merge commit.
+- The CI must be green: *Bicep (Lint, Build, Compare)*, *PowerShell (Analyzer, Pester)* and *Windows PowerShell 5.1 (Analyzer, Pester)*. The maintainer merges with a merge commit.
 
 ## Training content
 
