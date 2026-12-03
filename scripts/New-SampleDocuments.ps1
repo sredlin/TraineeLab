@@ -393,7 +393,7 @@ function Get-HexColor {
 #
 # Relationships in the main part: rId1 styles, rId2 settings, rId3 fontTable, rId4 header1, rId5 footer1,
 # rId6 numbering, rId7 comments, from rId10 images. Type area A4 like a business letter (DIN 5008):
-# oben 4,5 cm, unten 3 cm, links 2,5 cm, rechts 2 cm; Textbreite 9354 Twips (16,5 cm).
+# top 4.5 cm, bottom 3 cm, left 2.5 cm, right 2 cm; text width 9354 twips (16.5 cm).
 
 function Get-DocxColor {
     # Color from the CI as 'RRGGBB'; fallback value if the entry is missing.
@@ -632,7 +632,7 @@ function Get-DocxImageXml {
 
 function Get-DocxInfoXml {
     # Information block on the right: label from 7 cm before the right margin, value right-aligned at the margin.
-    # Geordnete Hashtable in ihrer Reihenfolge; einfache Hashtable sortiert (deterministisch).
+    # Ordered hashtable in its order; plain hashtable sorted (deterministic).
     param([Parameter(Mandatory)] $Block, [Parameter(Mandatory)] $Context, [string] $Prefix = '', [string] $Suffix = '')
     $entries = [System.Collections.Generic.List[object]]::new()
     $rows = $Block.Rows
@@ -1019,14 +1019,14 @@ function Write-DocxFile {
 
 # Writes workbooks (.xlsx) and templates (.xltx) directly as an OOXML package.
 # Needs the shared helpers from 00-ooxml-common.ps1.
-# Stilraster in styles.xml: cellXfs-Index = ((Zeilenstil * 7) + Zahlenformat) * 2 + Fett
-#   Zeilenstil:   0 normal, 1 Header, 2 Total, 3 Title
-#   Zahlenformat: 0 Standard, 1 Text, 2 Integer, 3 Number, 4 Money, 5 Percent, 6 Date
+# Style grid in styles.xml: cellXfs index = ((row style * 7) + number format) * 2 + bold
+#   Row style:     0 normal, 1 Header, 2 Total, 3 Title
+#   Number format: 0 Standard, 1 Text, 2 Integer, 3 Number, 4 Money, 5 Percent, 6 Date
 
 function Get-XlsxColumnName {
     # Column number (1-based) -> letters: 1 = A, 26 = Z, 27 = AA, 16384 = XFD.
     param([Parameter(Mandatory)][int] $Index)
-    if ($Index -lt 1 -or $Index -gt 16384) { throw "Spaltennummer ausserhalb 1..16384: $Index" }
+    if ($Index -lt 1 -or $Index -gt 16384) { throw "Column number outside 1..16384: $Index" }
     $name = ''
     $n = $Index
     while ($n -gt 0) {
@@ -1044,7 +1044,7 @@ function Get-XlsxCellReference {
         [Parameter(Mandatory)][int] $Column,
         [switch] $Absolute
     )
-    if ($Row -lt 1 -or $Row -gt 1048576) { throw "Zeilennummer ausserhalb 1..1048576: $Row" }
+    if ($Row -lt 1 -or $Row -gt 1048576) { throw "Row number outside 1..1048576: $Row" }
     $col = Get-XlsxColumnName -Index $Column
     if ($Absolute) { '$' + $col + '$' + $Row } else { $col + $Row }
 }
@@ -1288,7 +1288,7 @@ function Get-XlsxSheetDataXml {
             $v = $null; $f = $null; $fmt = $null; $bold = $false
             if ($cell -is [System.Collections.IDictionary]) { $v = $cell.V; $f = $cell.F; $fmt = $cell.Fmt; $bold = [bool]$cell.Bold }
             elseif ($null -ne $cell) { $v = $cell }
-            # Art: 0 leer, 1 Text, 2 Zahl, 3 Wahrheitswert, 4 Datum
+            # Kind: 0 empty, 1 text, 2 number, 3 boolean, 4 date
             $kind = 0; $text = $null
             if ($null -ne $v) {
                 if ($v -is [string]) { $kind = 1; $text = $v }
@@ -2851,7 +2851,7 @@ function Export-RasterPage {
             $graphics.RotateTransform([float]$RenderProfile.Rotate)
             $graphics.TranslateTransform(-$pw / 2, -$ph / 2)
         }
-        foreach ($item in $Items) { try { Add-RasterItem -Graphics $graphics -Item $item -S $s -Gray ([bool]$RenderProfile.Gray) } catch { throw ("Raster-Element {0}: {1} {2}" -f $item.K, $_.Exception.Message, $_.ScriptStackTrace) } }
+        foreach ($item in $Items) { try { Add-RasterItem -Graphics $graphics -Item $item -S $s -Gray ([bool]$RenderProfile.Gray) } catch { throw ("Raster item {0}: {1} {2}" -f $item.K, $_.Exception.Message, $_.ScriptStackTrace) } }
         $graphics.ResetTransform()
         if ($RenderProfile.Holes) {
             $d = 16 * $s
@@ -2926,7 +2926,7 @@ function Get-LogoSvg {
 }
 
 function Export-BrandingPng {
-    # Pixelgenaue Branding-Grafik: Items in Pixelkoordinaten (Dpi 72 => 1 Punkt = 1 Pixel).
+    # Pixel-exact branding graphic: items in pixel coordinates (Dpi 72 => 1 point = 1 pixel).
     param([Parameter(Mandatory)] $Items, [int] $Width, [int] $Height, [string] $Format = 'png', [int] $Quality = 80, [int[]] $Background)
     if ($Background) { $Items = @(@{ K = 'Rect'; X = 0; Y = 0; W = $Width; H = $Height; Color = $Background }) + @($Items) }
     Get-RenderedImage -Items $Items -W $Width -H $Height -Dpi 72 -Format $Format -Quality $Quality
@@ -4525,7 +4525,7 @@ function Build-AccountingUnit {
         }
     }
     $end = $month.AddMonths(1).AddDays(-1).AddHours(18)
-    # Kontoauszug
+    # Bank statement
     $bank = Get-DocModel -Title ('{0} {1:MM}/{1:yyyy}' -f $L.Statement, $month) -Author @{ Name = $C.Company.Bank } -Created $end -Modified $end -Ci $ci -SenderKind 'Foreign' -Foreign @{ Name = $C.Company.Bank; Lines = @(('{0} {1}' -f $L.Iban, $script:CompanyIban)) }
     Add-Block $bank 'Address' @{ Lines = $ci.HeaderLines }
     Add-Block $bank 'Title' @{ Text = ('{0} {1} {2}' -f $L.Statement, $C.Months[$month.Month - 1], $year) }
@@ -4790,7 +4790,7 @@ function Build-ApplicationUnit {
 }
 
 #endregion
-#region Bausteine: Jahr, Ereignisse, Besprechungen, IT, Branding, Vorlagen
+#region Building blocks: year, events, meetings, IT, branding, templates
 
 function Get-PolicyModel {
     param($Record, $Author, [datetime] $Date, [int] $Version)
@@ -5237,7 +5237,7 @@ function Export-Spec {
             }
             finally { $archive.Dispose(); $stream.Dispose() }
         }
-        default { throw "Unbekannte Dateiart $($Spec.Kind)" }
+        default { throw "Unknown file kind $($Spec.Kind)" }
     }
     if ([IO.File]::Exists($full)) { [IO.File]::Delete($tmp) } else { [IO.File]::Move($tmp, $full) }
     Write-FileTimestamp $full $Spec.Created $Spec.Modified
@@ -5254,7 +5254,7 @@ function Get-UniqueProgress {
             $text = [IO.File]::ReadAllText($file).Trim()
             if ($text) { $script:ProgressSeen[$file] = [long]($text -split ' ')[0] }
         }
-        catch [IO.IOException] { Write-Verbose -Message "Fortschritt gesperrt: $file" }
+        catch [IO.IOException] { Write-Verbose -Message "Progress file locked: $file" }
         if ($script:ProgressSeen.ContainsKey($file)) { $sum += $script:ProgressSeen[$file] }
     }
     $sum

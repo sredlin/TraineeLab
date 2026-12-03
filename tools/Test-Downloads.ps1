@@ -113,7 +113,7 @@ $bicep = Get-Content -Path (Join-Path $repoRoot 'infra/main.bicep') -Raw
 $isoUri = [regex]::Match($bicep, "param exchangeIsoUri string = '([^']+)'").Groups[1].Value
 
 $files = @(
-    @{ Name = 'Exchange-ISO'; Url = $isoUri; MinMB = 5000 }
+    @{ Name = 'Exchange ISO'; Url = $isoUri; MinMB = 5000 }
     @{ Name = 'PowerShell 7 (Exchange)'; Url = $exchange.PowerShell7.Url; Sha256 = $exchange.PowerShell7.Sha256 }
     @{ Name = 'PowerShell 7 (Client)'; Url = $client.PowerShell7.Url; Sha256 = $client.PowerShell7.Sha256 }
     @{ Name = 'Office Deployment Tool'; Url = $client.OfficeDeploymentTool.Url; Sha256 = $client.OfficeDeploymentTool.Sha256 }

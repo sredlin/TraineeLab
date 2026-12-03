@@ -263,7 +263,7 @@ function Save-OwnScript {
 function Get-LabUsersText {
     # LabUsers.psd1 as Base64 in the userData of the VM (IMDS). As a Run Command parameter the command line
     # with the other Base64 parameters would be too long (Windows limit 32,767 characters, PowerShell then does not start).
-    $b64 = Invoke-WithRetry -Activity 'userData lesen (IMDS)' -Attempts 5 -DelaySeconds 15 -ScriptBlock {
+    $b64 = Invoke-WithRetry -Activity 'Read userData (IMDS)' -Attempts 5 -DelaySeconds 15 -ScriptBlock {
         $request = [Net.WebRequest]::Create('http://169.254.169.254/metadata/instance/compute/userData?api-version=2021-01-01&format=text')
         $request.Headers.Add('Metadata', 'true')
         $request.Proxy = $null
@@ -548,16 +548,16 @@ function Invoke-ExchangeSetup {
     # replication ("credential is invalid", CannotAccessAD; test deployment 2026-11-26).
     $allArguments = $Arguments + "/DomainController:$DcComputerName.$DomainName" + '/IAcceptExchangeServerLicenseTerms_DiagnosticDataOFF'
     # Two attempts: a transient AD error aborts the setup, calling it again continues where it stopped.
-    Invoke-WithRetry -Activity "Exchange-Setup $Step" -Attempts 2 -DelaySeconds 120 -ScriptBlock {
+    Invoke-WithRetry -Activity "Exchange setup $Step" -Attempts 2 -DelaySeconds 120 -ScriptBlock {
         $outFile = Join-Path $LogDir "ExchangeSetup-$Step.out.log"
-        Write-LabLog "Exchange-Setup ${Step}: $($allArguments -join ' ')"
+        Write-LabLog "Exchange setup ${Step}: $($allArguments -join ' ')"
         $process = Start-Process -FilePath $setupExe -ArgumentList $allArguments -Wait -PassThru -NoNewWindow -RedirectStandardOutput $outFile -RedirectStandardError "$outFile.err"
         if ($process.ExitCode -ne 0) {
             $tail = Get-Content -Path 'C:\ExchangeSetupLogs\ExchangeSetup.log' -Tail 30 -ErrorAction SilentlyContinue
             throw "Exchange setup $Step ended with exit code $($process.ExitCode).`n$($tail -join "`n")"
         }
     }
-    Write-LabLog "Exchange-Setup $Step erfolgreich."
+    Write-LabLog "Exchange setup $Step succeeded."
 }
 
 function Install-Exchange {
@@ -580,7 +580,7 @@ function Connect-ExchangeSession {
         New-PSSession -ConfigurationName Microsoft.Exchange -ConnectionUri $uri -Authentication Kerberos
     }
     Import-PSSession -Session $session -DisableNameChecking -AllowClobber | Out-Null
-    Write-LabLog "Exchange-PowerShell verbunden ($uri)."
+    Write-LabLog "Exchange PowerShell connected ($uri)."
 }
 
 function Initialize-ExchangeConfiguration {
@@ -666,7 +666,7 @@ function Initialize-LabRecipient {
 
         foreach ($shared in $LabData.SharedMailboxes) {
             if (-not (Get-LabRecipientByAlias -Alias $shared.Alias)) {
-                Invoke-WithRetry -Activity "Freigegebenes Postfach $($shared.Alias)" -Attempts 5 -DelaySeconds 30 -ScriptBlock {
+                Invoke-WithRetry -Activity "Shared mailbox $($shared.Alias)" -Attempts 5 -DelaySeconds 30 -ScriptBlock {
                     New-Mailbox -Shared -Name $shared.Name -Alias $shared.Alias -SamAccountName $shared.Alias -OrganizationalUnit "$($shared.OrganizationalUnit),$companyDn" -Database $database | Out-Null
                 }
                 Write-LabLog "Shared mailbox $($shared.Alias) created."
@@ -691,7 +691,7 @@ function Initialize-LabRecipient {
 
         foreach ($room in $LabData.RoomMailboxes) {
             if (Get-LabRecipientByAlias -Alias $room.Alias) { continue }
-            Invoke-WithRetry -Activity "Raumpostfach $($room.Alias)" -Attempts 5 -DelaySeconds 30 -ScriptBlock {
+            Invoke-WithRetry -Activity "Room mailbox $($room.Alias)" -Attempts 5 -DelaySeconds 30 -ScriptBlock {
                 New-Mailbox -Room -Name $room.Name -Alias $room.Alias -SamAccountName $room.Alias -OrganizationalUnit "$($room.OrganizationalUnit),$companyDn" -Database $database | Out-Null
             }
             Invoke-WithRetry -Activity "Capacity $($room.Alias)" -Attempts 5 -DelaySeconds 30 -ScriptBlock {
@@ -721,7 +721,7 @@ function Initialize-LabMailboxLanguage {
     $identities = @($LabData.Users | ForEach-Object { $_.SamAccountName }) + @($LabData.SharedMailboxes | ForEach-Object { $_.Alias }) + @($LabData.RoomMailboxes | ForEach-Object { $_.Alias })
     foreach ($identity in $identities) {
         try {
-            Invoke-WithRetry -Activity "Postfachsprache $identity" -Attempts 3 -DelaySeconds 20 -ScriptBlock {
+            Invoke-WithRetry -Activity "Mailbox language $identity" -Attempts 3 -DelaySeconds 20 -ScriptBlock {
                 Set-MailboxRegionalConfiguration -Identity $identity -Language $LanguageSetting.Culture -DateFormat $LanguageSetting.DateFormat -TimeFormat $LanguageSetting.TimeFormat -TimeZone $MailboxTimeZone -LocalizeDefaultFolderName
             }
         }
@@ -980,7 +980,7 @@ function Invoke-InstallPhase {
     Enable-AdRecycleBin
     Install-Exchange
     Connect-ExchangeSession
-    Invoke-WithRetry -Activity 'Exchange-Konfiguration' -Attempts 3 -DelaySeconds 60 -ScriptBlock {
+    Invoke-WithRetry -Activity 'Exchange configuration' -Attempts 3 -DelaySeconds 60 -ScriptBlock {
         Initialize-ExchangeConfiguration -Users $labData.Users
     }
     Initialize-LabRecipient -LabData $labData
@@ -996,7 +996,7 @@ function Invoke-InstallPhase {
 #endregion
 
 try {
-    Write-LabLog "Start (Domain $DomainName, oeffentliche Domain $PublicDomainName)."
+    Write-LabLog "Start (domain $DomainName, public domain $PublicDomainName)."
     switch ($Phase) {
         'Orchestrate' { Invoke-OrchestratePhase }
         'Install' {

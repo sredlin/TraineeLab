@@ -189,7 +189,7 @@ try {
     }
     Set-RDMCurrentDataSource -ID $workspace.ID
     $count = @(Get-RDMEntry).Count
-    Add-Content -Path $log -Value ('{0:yyyy-MM-dd HH:mm:ss} Arbeitsbereich Lab-Server eingebunden, {1} Verbindungen.' -f (Get-Date), $count)
+    Add-Content -Path $log -Value ('{0:yyyy-MM-dd HH:mm:ss} Workspace Lab-Server added, {1} connections.' -f (Get-Date), $count)
 }
 catch {
     Add-Content -Path $log -Value ('{0:yyyy-MM-dd HH:mm:ss} ERROR: {1}' -f (Get-Date), $_.Exception.Message)
@@ -242,7 +242,7 @@ function Invoke-Package([string] $Id) {
 }
 
 $ids = @(Get-Content -Path $IdFile | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-Write-Log ('Start, Pakete: {0}' -f ($ids -join ', '))
+Write-Log ('Start, packages: {0}' -f ($ids -join ', '))
 try {
     if (-not (Get-Module -ListAvailable -Name Microsoft.WinGet.Client | Where-Object { $_.Version -eq [version]$ModuleVersion })) {
         Install-PSResource -Name Microsoft.WinGet.Client -Version $ModuleVersion -Scope AllUsers -TrustRepository

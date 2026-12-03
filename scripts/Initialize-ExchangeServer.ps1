@@ -258,7 +258,7 @@ function Initialize-RegionalSetting {
 
 function Install-ExchangeWindowsFeature {
     # Repeated, because the servicing stack can still be busy shortly after the start.
-    $result = Invoke-WithRetry -Activity 'Windows-Features' -Attempts 3 -DelaySeconds 120 -ScriptBlock {
+    $result = Invoke-WithRetry -Activity 'Windows features' -Attempts 3 -DelaySeconds 120 -ScriptBlock {
         $featureResult = Install-WindowsFeature -Name ($ExchangeWindowsFeatures + $AdminToolFeatures)
         if (-not $featureResult.Success) {
             throw "Installation of the Windows features for Exchange and administration failed (exit code $($featureResult.ExitCode))."
@@ -427,7 +427,7 @@ function Get-ExchangeMedium {
     }
     if (-not (Test-Path -Path $isoPath)) {
         Write-LabLog "Downloading the Exchange ISO from $IsoUri."
-        Invoke-WithRetry -Activity 'Download Exchange-ISO' -Attempts 3 -DelaySeconds 60 -ScriptBlock {
+        Invoke-WithRetry -Activity 'Download Exchange ISO' -Attempts 3 -DelaySeconds 60 -ScriptBlock {
             Remove-Item -Path $isoPath -Force -ErrorAction SilentlyContinue
             try {
                 Start-BitsTransfer -Source $IsoUri -Destination $isoPath -Priority Foreground
@@ -446,7 +446,7 @@ function Get-ExchangeMedium {
         Write-LabLog 'Exchange ISO downloaded.'
     }
 
-    Write-LabLog 'Entpacke Exchange-ISO.'
+    Write-LabLog 'Extracting the Exchange ISO.'
     # The ISO can still be mounted from an aborted run.
     $image = Get-DiskImage -ImagePath $isoPath
     if (-not $image.Attached) {
@@ -518,7 +518,7 @@ function Request-LabCertificate {
         if (-not $certificate -or $certificate.NotAfter -lt (Get-Date).AddDays(30)) {
             $pluginArgs = @{ AZSubscriptionId = $SubscriptionId; AZUseIMDS = $true }
             # Several attempts: the role assignment of the managed identity can take a few minutes.
-            $certificate = Invoke-WithRetry -Activity "Let's-Encrypt-Zertifikat $domain" -Attempts 5 -DelaySeconds 120 -ScriptBlock {
+            $certificate = Invoke-WithRetry -Activity "Let's Encrypt certificate $domain" -Attempts 5 -DelaySeconds 120 -ScriptBlock {
                 New-PACertificate -Domain $domain -AcceptTOS -Plugin Azure -PluginArgs $pluginArgs -Force
             }
         }
@@ -540,7 +540,7 @@ function Request-LabCertificate {
 }
 
 try {
-    Write-LabLog "Start (oeffentliche Domain $PublicDomainName)."
+    Write-LabLog "Start (public domain $PublicDomainName)."
     Initialize-PageFile
     Initialize-DataDisk
     Initialize-RegionalSetting

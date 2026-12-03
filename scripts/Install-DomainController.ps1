@@ -268,7 +268,7 @@ function Initialize-LabSite {
         @{ Name = '{0}.{1}.{2}.0/24' -f $octets[0], $octets[1], ([int]$octets[2] + 1); Site = $site.Branch }
     )
     try {
-        Invoke-WithRetry -Activity 'AD-Standorte' -Attempts 5 -DelaySeconds 60 -ScriptBlock { Invoke-LabSiteSetup -Site $site -Subnets $subnets }
+        Invoke-WithRetry -Activity 'AD sites' -Attempts 5 -DelaySeconds 60 -ScriptBlock { Invoke-LabSiteSetup -Site $site -Subnets $subnets }
     }
     catch {
         Write-LabLog "WARNING: AD sites not completely set up: $($_.Exception.Message)"
@@ -281,7 +281,7 @@ function Invoke-LabSiteSetup {
     $default = Get-ADReplicationSite -Filter "Name -eq 'Default-First-Site-Name'"
     if ($default) {
         Rename-ADObject -Identity $default.DistinguishedName -NewName $site.Headquarters
-        Write-LabLog "AD-Standort Default-First-Site-Name in $($site.Headquarters) umbenannt."
+        Write-LabLog "AD site Default-First-Site-Name renamed to $($site.Headquarters)."
     }
     Set-ADReplicationSite -Identity $site.Headquarters -Description $site.HeadquartersDescription
     if (-not (Get-ADReplicationSite -Filter "Name -eq '$($site.Branch)'")) {

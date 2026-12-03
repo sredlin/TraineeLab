@@ -605,7 +605,7 @@ function Add-LegacyPermission {
                     Invoke-IcaclsCommand -Arguments @((Get-SharePath -Config $Config -RelativePath $share.Path), '/grant', "*${SidEveryone}:(OI)(CI)F")
                     Write-LabLog "Legacy issue Everyone full control: share and NTFS $($share.Name)."
                 }
-                default { throw "Unbekannter Altlast-Typ $($item.Type)." }
+                default { throw "Unknown legacy issue type $($item.Type)." }
             }
         }
         catch {
@@ -772,9 +772,9 @@ function Invoke-CompletePhase {
     Register-FileServerPtrRecord
     # Idempotent; on transient AD errors (DC restart, load) the whole step is repeated.
     Invoke-WithRetry -Activity 'Groups (AGDLP)' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-LabGroup -Config $config }
-    Invoke-WithRetry -Activity 'NTFS-Rechte' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-FolderAcl -Config $config }
+    Invoke-WithRetry -Activity 'NTFS permissions' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-FolderAcl -Config $config }
     Invoke-WithRetry -Activity 'Shares' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-LabShare -Config $config }
-    Invoke-WithRetry -Activity 'Basisordner' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-HomeFolder -Config $config -LabData $labData }
+    Invoke-WithRetry -Activity 'Base folders' -Attempts 3 -DelaySeconds 60 -ScriptBlock { Initialize-HomeFolder -Config $config -LabData $labData }
     Enable-LabRecycleBin
     Add-LegacyPermission -Config $config
     Register-LabUpdateTask -ScriptContent (ConvertFrom-Base64String $UpdateScriptB64) -TaskName $UpdateTaskName
