@@ -227,7 +227,7 @@ resource resizeRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', vmContributorRoleId)
     principalId: vm.identity.principalId
     principalType: 'ServicePrincipal'
-    description: 'Automatische Verkleinerung des Fileservers ${vmName} nach den Beispieldokumenten'
+    description: 'Automatic resize of the file server ${vmName} after the sample documents'
   }
 }
 
