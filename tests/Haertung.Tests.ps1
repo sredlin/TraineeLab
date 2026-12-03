@@ -380,3 +380,28 @@ Describe 'DPAPI-Secrets' -Skip:(-not $isWindowsHost) {
         $secret.AdminPasswordB64 | Should -BeExactly $AdminPasswordB64
     }
 }
+
+Describe 'Erneutes Deployment und AD-Domain' {
+    It 'DC: bricht als DC einer anderen Domain sofort ab (Lab vor .internal), bei gleicher Domain nicht' {
+        . (Import-ScriptFunction -Path (Join-Path $repoRoot 'scripts/Install-DomainController.ps1') -Name 'Invoke-InstallPhase')
+        function Write-LabLog { param([string] $Message) }
+        function Get-CimInstance { param([string] $ClassName) [pscustomobject]@{ DomainRole = 5; Domain = 'abc.intern' } }
+        $DomainName = 'abc.internal'
+        { Invoke-InstallPhase } | Should -Throw '*abc.intern,*abc.internal*'
+        $DomainName = 'ABC.intern'
+        { Invoke-InstallPhase } | Should -Not -Throw
+    }
+
+    It 'Test-LabDeployment: AD-Domain nur aus dem DC-Modul desselben Deployments, sonst aus der Ausgabe' {
+        . (Import-ScriptFunction -Path (Join-Path $repoRoot 'tools/Test-LabDeployment.ps1') -Name 'Get-LabDomain')
+        $main = [pscustomobject]@{ name = 'lab'; properties = [pscustomobject]@{ correlationId = 'neu'; outputs = $null } }
+        $newDc = [pscustomobject]@{ name = 'domain-controller'; properties = [pscustomobject]@{ correlationId = 'neu'; parameters = [pscustomobject]@{ domainName = [pscustomobject]@{ value = 'abc.internal' } } } }
+        $oldDc = [pscustomobject]@{ name = 'domain-controller'; properties = [pscustomobject]@{ correlationId = 'alt'; parameters = [pscustomobject]@{ domainName = [pscustomobject]@{ value = 'abc.intern' } } } }
+        Get-LabDomain -Main $main -Deployments @($main, $newDc) | Should -BeExactly 'abc.internal'
+        # Modul eines frueheren Labs in derselben Gruppe, neues DC-Modul noch nicht gestartet: Domain unbekannt.
+        Get-LabDomain -Main $main -Deployments @($main, $oldDc) | Should -BeExactly ''
+        Get-LabDomain -Main $main -Deployments @($main) | Should -BeExactly ''
+        $main.properties.outputs = [pscustomobject]@{ adDomain = [pscustomobject]@{ value = 'abc.internal' } }
+        Get-LabDomain -Main $main -Deployments @($main, $oldDc) | Should -BeExactly 'abc.internal'
+    }
+}

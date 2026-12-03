@@ -371,7 +371,13 @@ function Invoke-PromotionOrReboot {
 }
 
 function Invoke-InstallPhase {
-    if ((Get-CimInstance -ClassName Win32_ComputerSystem).DomainRole -ge 4) {
+    $system = Get-CimInstance -ClassName Win32_ComputerSystem
+    if ($system.DomainRole -ge 4) {
+        # Erneutes Deployment ueber ein Lab mit anderer Domain (z. B. <k>.intern vor 2026-12-03): sofort mit klarer
+        # Meldung abbrechen statt spaeter beim Domaenenbeitritt der anderen VMs.
+        if ($system.Domain -ne $DomainName) {
+            throw "Server ist bereits Domain Controller von $($system.Domain), das Template erwartet $DomainName. Das Lab laesst sich nicht umbauen: Ressourcen der Gruppe loeschen und neu bereitstellen."
+        }
         Write-LabLog 'Server ist bereits Domain Controller, nichts zu tun.'
         return
     }
