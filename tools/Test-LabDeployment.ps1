@@ -8,7 +8,7 @@
       - Delegation der oeffentlichen DNS-Zone in der Parent-Zone
       - Groesse des Fileservers nach der automatischen Verkleinerung
       - je VM die Rollenpruefung aus tools/LabChecks (per az vm run-command invoke): DC, Exchange, Fileserver,
-        Client, jeweils mit Suche nach WARNUNG/FEHLER in allen Logs unter C:\ExchangeLab\Logs
+        Client, jeweils mit Suche nach WARNING/ERROR in allen Logs unter C:\ExchangeLab\Logs
 
     Jede Pruefung ist OK, FAIL oder PENDING (Hintergrundarbeit laeuft noch: Update-Lauf, Beispieldaten,
     Verkleinerung). Mit -Wait wiederholt das Werkzeug die Pruefung, bis nichts mehr PENDING ist.

@@ -8,7 +8,7 @@
     damit die Beispieldokumente schnell entstehen, und danach automatisch verkleinert.
 
     Geaendert wird erst, wenn
-      - die Beispieldokumente fertig sind (C:\ExchangeLab\sample-documents.json, State 'fertig'),
+      - die Beispieldokumente fertig sind (C:\ExchangeLab\sample-documents.json, State 'done'),
       - die Einrichtung abgeschlossen ist (Marker fs-complete.done),
       - der Update-Task fertig ist und kein Neustart aussteht,
       - die VM seit mindestens MinUptimeMinutes laeuft und kein Run Command auf ihr laeuft
@@ -69,7 +69,7 @@ function Get-WaitReason {
     if ($WaitForSampleDocuments) {
         if (-not (Test-Path -Path $StatusFile)) { return 'Beispieldokumente noch nicht gestartet' }
         $status = Get-Content -Path $StatusFile -Raw | ConvertFrom-Json
-        if ($status.State -ne 'fertig') { return ('Beispieldokumente: {0}, {1} von {2} GB' -f $status.State, $status.WrittenGB, $status.TargetGB) }
+        if ($status.State -ne 'done') { return ('Beispieldokumente: {0}, {1} von {2} GB' -f $status.State, $status.WrittenGB, $status.TargetGB) }
     }
     if (-not (Test-Path -Path $CompleteMarker)) { return 'Einrichtung (Complete-FileServer) noch nicht abgeschlossen' }
     if (Get-ScheduledTask -TaskName $UpdateTaskName -ErrorAction SilentlyContinue) { return "Update-Task $UpdateTaskName laeuft noch" }
@@ -115,10 +115,10 @@ try {
     }
     elseif ($available -contains $fallbackSize) {
         $newSize = $fallbackSize
-        Write-LabLog "Hinweis: $TargetSize bietet der aktuelle Cluster nicht an, nutze $fallbackSize (gleiche Familie wie $($compute.vmSize))."
+        Write-LabLog "Note: $TargetSize bietet der aktuelle Cluster nicht an, nutze $fallbackSize (gleiche Familie wie $($compute.vmSize))."
     }
     else {
-        Write-LabLog ('WARNUNG: Weder {0} noch {4} sind im aktuellen Cluster verfuegbar, die VM bleibt {1}. Von Hand: az vm deallocate, az vm resize --size {0}, az vm start (-g {2} -n {3}).' -f $TargetSize, $compute.vmSize, $compute.resourceGroupName, $compute.name, $fallbackSize)
+        Write-LabLog ('WARNING: Weder {0} noch {4} sind im aktuellen Cluster verfuegbar, die VM bleibt {1}. Von Hand: az vm deallocate, az vm resize --size {0}, az vm start (-g {2} -n {3}).' -f $TargetSize, $compute.vmSize, $compute.resourceGroupName, $compute.name, $fallbackSize)
         exit 0
     }
 
@@ -128,6 +128,6 @@ try {
     exit 0
 }
 catch {
-    Write-LabLog "FEHLER: $($_.Exception.Message)"
+    Write-LabLog "ERROR: $($_.Exception.Message)"
     exit 0
 }

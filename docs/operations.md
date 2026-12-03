@@ -98,7 +98,7 @@ It reads the language and options from the last lab deployment and checks:
 | Exchange | installation, services, mailboxes and sample recipients, mailbox language, certificate on 443 (Let's Encrypt, enabled for SMTP), OWA URLs and `healthcheck.htm`, maintenance task |
 | File server | phase Complete, shares with access-based enumeration, legacy issues, sample data finished and data drive filled |
 | Client | domain and secure channel, display language, Microsoft 365 Apps, Remote Desktop Manager with OWA and ECP, winget packages and update task, RDP for domain users |
-| all VMs | no `WARNUNG:`/`FEHLER:` (warning/error) in `C:\ExchangeLab\Logs`, locale, update run finished, `Lab-Info.txt` without open placeholders |
+| all VMs | no `WARNING:`/`ERROR:` lines of the lab scripts in `C:\ExchangeLab\Logs`, locale, update run finished, `Lab-Info.txt` without open placeholders |
 
 Each check is `OK`, `FAIL` or `PENDING` (background work still running). Exit code 0 = all OK, 1 = error, 2 = not finished yet. The check scripts per role are in `tools/LabChecks`. If a VM is stopped (shutdown time), the tool reports `PENDING` until it is running again.
 
@@ -140,7 +140,7 @@ az vm run-command invoke -g rg-exlab-<k> -n vm-<k>-fs01 --command-id RunPowerShe
 az vm show -g rg-exlab-<k> -n vm-<k>-fs01 --query hardwareProfile.vmSize -o tsv
 ```
 
-`State` is `laeuft` (running), `wird im Hintergrund fortgesetzt` (continuing in the background) or `fertig` (done). If the shutdown time interrupts generation, the task continues after the next start. Trigger it by hand (on `<K>-FS01`, PowerShell as administrator):
+`State` is `running`, `continuing` (continuing in the background) or `done`. If the shutdown time interrupts generation, the task continues after the next start. Trigger it by hand (on `<K>-FS01`, PowerShell as administrator):
 
 ```powershell
 Start-ScheduledTask -TaskName TraineeLab-SampleDocuments

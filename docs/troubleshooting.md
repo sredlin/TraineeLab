@@ -119,7 +119,7 @@ Restart-Computer
 ## Remote Desktop Manager shows no lab connections
 
 1. Is RDM installed? `C:\ExchangeLab\Logs\Initialize-LabClient-Prepare.log` lists the steps .NET Desktop Runtime, Remote Desktop Manager, PowerShell 7 and module. On failure there is also `C:\ExchangeLab\rdm-failed.txt` with the cause.
-2. Was the data source created? `Initialize-LabClient-Complete.log` reports `RDM-Datenquelle ... angelegt` (RDM data source created) with all servers plus OWA and ECP. If only a web entry is missing, the line `WARNUNG: RDM-Web-Eintrag nicht angelegt` (web entry not created) gives the cause.
+2. Was the data source created? `Initialize-LabClient-Complete.log` reports `RDM-Datenquelle ... angelegt` (RDM data source created) with all servers plus OWA and ECP. If only a web entry is missing, the line `WARNING: RDM-Web-Eintrag nicht angelegt` (web entry not created) gives the cause.
 3. If the "Lab-Server" workspace is missing for one user only: check `%LOCALAPPDATA%\TraineeLab\Register-LabWorkspace.log` and repeat the registration by hand as that user (close RDM first):
 
    ```powershell
@@ -148,8 +148,8 @@ Get-Content C:\ExchangeLab\Logs\New-SampleDocuments.log -Tail 20
 Get-ScheduledTask -TaskName TraineeLab-SampleDocuments | Get-ScheduledTaskInfo
 ```
 
-- **`State` = `wird im Hintergrund fortgesetzt` (continuing in the background), log not moving:** The VM was shut down at the shutdown time. The task starts by itself at the next start; to run it immediately use `Start-ScheduledTask -TaskName TraineeLab-SampleDocuments`. The generator skips existing files and cleans up half-finished ones.
-- **`WARNUNG` (warning) lines in the log:** Individual files or units failed. This does not affect the remaining data. If there are many identical warnings, pass the log to the trainer.
+- **`State` = `continuing`, log not moving:** The VM was shut down at the shutdown time. The task starts by itself at the next start; to run it immediately use `Start-ScheduledTask -TaskName TraineeLab-SampleDocuments`. The generator skips existing files and cleans up half-finished ones.
+- **`WARNING` lines in the log:** Individual files or units failed. This does not affect the remaining data. If there are many identical warnings, pass the log to the trainer.
 - **No status file:** The Run Command `New-SampleDocuments` did not run (`fileServerDataPercent = 0` or an error in the deployment).
 - **`Volume fast voll` (volume almost full) in the log:** The generator stops when less than 8 % of the data disk is free. The target (90 %) is then practically reached; cluster slack and the file system take up the rest.
 

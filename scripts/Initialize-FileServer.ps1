@@ -309,7 +309,7 @@ function Register-FileServerPtrRecord {
         Write-LabLog "PTR-Record $ip -> $fqdn angelegt."
     }
     catch {
-        Write-LabLog "WARNUNG: PTR-Record nicht angelegt: $($_.Exception.Message)"
+        Write-LabLog "WARNING: PTR-Record nicht angelegt: $($_.Exception.Message)"
     }
     finally {
         if ($session) { Remove-CimSession -CimSession $session }
@@ -513,7 +513,7 @@ function Enable-LabRecycleBin {
         Write-LabLog 'AD-Papierkorb aktiviert.'
     }
     catch {
-        Write-LabLog "WARNUNG: AD-Papierkorb nicht aktiviert: $($_.Exception.Message)"
+        Write-LabLog "WARNING: AD-Papierkorb nicht aktiviert: $($_.Exception.Message)"
     }
 }
 
@@ -610,7 +610,7 @@ function Add-LegacyPermission {
         }
         catch {
             # Altlasten sind Uebungsmaterial, ein Fehler darf den Fileserver nicht unbrauchbar machen.
-            Write-LabLog "WARNUNG: Altlast $($item.Type) nicht eingerichtet: $($_.Exception.Message)"
+            Write-LabLog "WARNING: Altlast $($item.Type) nicht eingerichtet: $($_.Exception.Message)"
         }
     }
 }
@@ -660,11 +660,11 @@ function Register-ResizeTask {
     Write-LabLog "Task $ResizeTaskName registriert: Verkleinerung auf $FinalVmSize nach Beispieldokumenten und Updates."
 }
 
-# Texte der Lab-Info je Sprache. Der Generator schreibt seinen Status auf Deutsch (Resize-FileServer.ps1 wertet ihn aus).
+# Lab-Info texts per language. The generator writes its status in English (running, continuing, done; Resize-FileServer.ps1 evaluates it).
 $LabInfoText = @{
     de = @{
         NoStatus = 'keine (Generator nicht gelaufen)'; Status = '{0}: {1:N1} von {2} GB, {3} Dateien (Stand {4})'; StatusError = 'Status nicht lesbar: {0}'
-        States = @{}; DataDrive = 'Datenlaufwerk'; Samples = 'Beispieldaten'; VmSize = 'VM-Groesse:    nach Beispieldaten und Updates automatisch {0} (Resize-FileServer.log)'
+        States = @{ 'running' = 'laeuft'; 'continuing' = 'wird im Hintergrund fortgesetzt'; 'done' = 'fertig' }; DataDrive = 'Datenlaufwerk'; Samples = 'Beispieldaten'; VmSize = 'VM-Groesse:    nach Beispieldaten und Updates automatisch {0} (Resize-FileServer.log)'
         Shares = 'FREIGABEN (zugriffsbasierte Aufzaehlung aktiv)'; Agdlp = 'BERECHTIGUNGEN NACH AGDLP'
         AgdlpLine = '  Benutzer -> globale Gruppe GG-* -> domaenenlokale Gruppe DL-FS-<Bereich>-M (Aendern) / -R (Lesen) -> NTFS'; Empty = '(leer)'
         Home = 'BASISORDNER: {0} = \\{1}\{2}\<Benutzer> (AD-Attribute HomeDrive/HomeDirectory)'
@@ -678,7 +678,7 @@ $LabInfoText = @{
     }
     en = @{
         NoStatus = 'none (generator has not run)'; Status = '{0}: {1:N1} of {2} GB, {3} files (as of {4})'; StatusError = 'status not readable: {0}'
-        States = @{ 'laeuft' = 'running'; 'wird im Hintergrund fortgesetzt' = 'continuing in the background'; 'fertig' = 'done' }
+        States = @{ 'continuing' = 'continuing in the background' }
         DataDrive = 'Data drive'; Samples = 'Sample data'; VmSize = 'VM size:      after sample data and updates automatically {0} (Resize-FileServer.log)'
         Shares = 'SHARES (access-based enumeration enabled)'; Agdlp = 'PERMISSIONS (AGDLP)'
         AgdlpLine = '  user -> global group GG-* -> domain local group DL-FS-<area>-M (modify) / -R (read) -> NTFS'; Empty = '(empty)'
@@ -740,7 +740,7 @@ function Publish-FileServerDesktop {
         Write-LabLog "Lab-Info auf $desktop abgelegt."
     }
     catch {
-        Write-LabLog "WARNUNG: Lab-Info nicht abgelegt: $($_.Exception.Message)"
+        Write-LabLog "WARNING: Lab-Info nicht abgelegt: $($_.Exception.Message)"
     }
 }
 
@@ -795,7 +795,7 @@ try {
     exit 0
 }
 catch {
-    Write-LabLog "FEHLER: $($_.Exception.Message)"
+    Write-LabLog "ERROR: $($_.Exception.Message)"
     Write-LabLog $_.ScriptStackTrace
     exit 1
 }

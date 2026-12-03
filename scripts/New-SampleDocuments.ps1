@@ -3456,7 +3456,7 @@ function Import-SampleCorpus {
             Write-LabLog "Textkorpus aus userData gelesen ($(@($json.PSObject.Properties).Count) Dateien)."
         }
         catch {
-            Write-LabLog "WARNUNG: userData nicht lesbar ($($_.Exception.Message)), nutze vorhandene Kopie."
+            Write-LabLog "WARNING: userData nicht lesbar ($($_.Exception.Message)), nutze vorhandene Kopie."
         }
         $script:CorpusPath = $target
     }
@@ -5027,7 +5027,7 @@ function Build-BrandingSpec {
     $signet = { param($x, $y, $s, $neg) $p = Get-SignetPolygon $x $y $s; @(@{ K = 'Poly'; Points = $p[0]; Color = $(if ($neg) { @(255, 255, 255) } else { $ciNew.Primary }) }, @{ K = 'Poly'; Points = $p[1]; Color = $ciNew.Accent }) }
     $add = {
         param($name, $image, [int] $maxKb)
-        if ($image.Bytes.Length -gt $maxKb * 1024) { Write-LabLog "WARNUNG: Branding $name hat $([int]($image.Bytes.Length / 1KB)) KB (Grenze $maxKb KB)." }
+        if ($image.Bytes.Length -gt $maxKb * 1024) { Write-LabLog "WARNING: Branding $name hat $([int]($image.Bytes.Length / 1KB)) KB (Grenze $maxKb KB)." }
         Add-Spec $Specs "$folder\$name" 'bin' $Date $Rng @{ Bytes = $image.Bytes }
     }
     & $add 'favicon_32x32.png' (Export-BrandingPng -Items (& $signet 2 2 28 $false) -Width 32 -Height 32) 5
@@ -5272,7 +5272,7 @@ function Write-WorkerProgress {
         }
         catch [IO.IOException] { Start-Sleep -Milliseconds (50 * $try) }
     }
-    Write-LabLog "WARNUNG: Fortschritt nicht geschrieben: $Path"
+    Write-LabLog "WARNING: Fortschritt nicht geschrieben: $Path"
 }
 
 function Invoke-WorkerLoop {
@@ -5284,12 +5284,12 @@ function Invoke-WorkerLoop {
         if ((Get-UniqueProgress) -ge $UniqueTarget) { break }
         if (Test-VolumeFull) { Write-LabLog ('Volume fast voll (unter {0:P0} frei), Worker {1} stoppt.' -f $MinFreeShare, $WorkerIndex); break }
         try { $specs = Build-Unit $units[$i] }
-        catch { $failed++; Write-LabLog "WARNUNG: Einheit $i ($($units[$i].Type)) nicht gebaut: $($_.Exception.Message) $($_.ScriptStackTrace)"; continue }
+        catch { $failed++; Write-LabLog "WARNING: Einheit $i ($($units[$i].Type)) nicht gebaut: $($_.Exception.Message) $($_.ScriptStackTrace)"; continue }
         foreach ($spec in $specs) {
             try { $bytes += Export-Spec $spec; $files++ }
             catch {
                 $failed++
-                Write-LabLog "WARNUNG: [$($units[$i].Type)/$($spec.Kind)] $($spec.Path): $($_.Exception.Message) $($_.ScriptStackTrace -split "`n" | Select-Object -First 2)"
+                Write-LabLog "WARNING: [$($units[$i].Type)/$($spec.Kind)] $($spec.Path): $($_.Exception.Message) $($_.ScriptStackTrace -split "`n" | Select-Object -First 2)"
                 if ($failed -gt 50 -and $failed -gt $files) { throw "Zu viele Fehler ($failed), letzter: $($_.Exception.Message)" }
             }
         }
@@ -5397,7 +5397,7 @@ function Invoke-MainPhase {
     foreach ($old in [IO.Directory]::GetFiles($ProgressDir, 'worker-*.txt')) { [IO.File]::Delete($old) }
     $deadline = if ($Continue -or $TimeBudgetMinutes -le 0) { [datetime]::MaxValue } else { (Get-Date).AddMinutes($TimeBudgetMinutes) }
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    Write-SampleStatus 'laeuft' 0 0 $targetBytes
+    Write-SampleStatus 'running' 0 0 $targetBytes
 
     if ($count -le 1) { Invoke-WorkerLoop 0 1 $uniqueTarget }
     else {
@@ -5416,14 +5416,14 @@ function Invoke-MainPhase {
             $written = Get-UniqueProgress
             if ((Get-Date) -gt $lastLog.AddMinutes(1)) {
                 Write-LabLog ('Fortschritt: {0:N1} von {1:N1} GB, {2:N1} MB/s.' -f ($written / 1GB), ($uniqueTarget / 1GB), ($written / 1MB / [Math]::Max(1, $watch.Elapsed.TotalSeconds)))
-                Write-SampleStatus 'laeuft' $written 0 $targetBytes
+                Write-SampleStatus 'running' $written 0 $targetBytes
                 $lastLog = Get-Date
             }
             if ((Get-Date) -gt $deadline) {
                 $workers | Where-Object { -not $_.HasExited } | ForEach-Object { Stop-Process -Id $_.Id -Force }
                 Register-ContinuationTask $copy $targetBytes
-                Write-SampleStatus 'wird im Hintergrund fortgesetzt' $written 0 $targetBytes
-                Write-LabLog ('Hinweis: Zeitbudget von {0} Minuten erreicht ({1:N1} GB). Der Task {2} setzt nach dem Start fort.' -f $TimeBudgetMinutes, ($written / 1GB), $TaskName)
+                Write-SampleStatus 'continuing' $written 0 $targetBytes
+                Write-LabLog ('Note: Zeitbudget von {0} Minuten erreicht ({1:N1} GB). Der Task {2} setzt nach dem Start fort.' -f $TimeBudgetMinutes, ($written / 1GB), $TaskName)
                 return
             }
         }
@@ -5433,7 +5433,7 @@ function Invoke-MainPhase {
     $total = Invoke-DuplicatePass $targetBytes
     Sync-FolderTimestamp
     $fileCount = [IO.Directory]::GetFiles($TargetPath, '*', [IO.SearchOption]::AllDirectories).Count
-    Write-SampleStatus 'fertig' $total $fileCount $targetBytes
+    Write-SampleStatus 'done' $total $fileCount $targetBytes
     Write-LabLog ('Fertig: {0:N1} GB in {1} Dateien nach {2:N0} Minuten.' -f ($total / 1GB), $fileCount, $watch.Elapsed.TotalMinutes)
     if ($isSystem) { try { Remove-MpPreference -ExclusionPath $TargetPath } catch { Write-LabLog "Defender-Ausschluss nicht entfernt: $($_.Exception.Message)" } }
     if (Get-Command -Name Get-ScheduledTask -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue }
@@ -5485,7 +5485,7 @@ try {
     exit 0
 }
 catch {
-    Write-LabLog "FEHLER: $($_.Exception.Message)"
+    Write-LabLog "ERROR: $($_.Exception.Message)"
     Write-LabLog $_.ScriptStackTrace
     exit 1
 }

@@ -192,7 +192,7 @@ try {
     Add-Content -Path $log -Value ('{0:yyyy-MM-dd HH:mm:ss} Arbeitsbereich Lab-Server eingebunden, {1} Verbindungen.' -f (Get-Date), $count)
 }
 catch {
-    Add-Content -Path $log -Value ('{0:yyyy-MM-dd HH:mm:ss} FEHLER: {1}' -f (Get-Date), $_.Exception.Message)
+    Add-Content -Path $log -Value ('{0:yyyy-MM-dd HH:mm:ss} ERROR: {1}' -f (Get-Date), $_.Exception.Message)
     exit 1
 }
 '@
@@ -220,7 +220,7 @@ function Write-Result([string] $Id, [string] $Status, [string] $Detail) {
     if ($Status -eq 'Ok') { Write-Log "${Id}: $Detail" }
     else {
         $script:failed++
-        Write-Log "WARNUNG: $Id -> $Status ($Detail)"
+        Write-Log "WARNING: $Id -> $Status ($Detail)"
     }
 }
 
@@ -410,7 +410,7 @@ function Initialize-ClientLanguage {
             Write-LabLog "Anzeigesprache $pack gesetzt, aktiv nach dem Neustart beim Domaenenbeitritt."
         }
         catch {
-            Write-LabLog "WARNUNG: Sprachpaket $pack nicht installiert, Oberflaeche bleibt Englisch: $($_.Exception.Message)"
+            Write-LabLog "WARNING: Sprachpaket $pack nicht installiert, Oberflaeche bleibt Englisch: $($_.Exception.Message)"
         }
     }
     else {
@@ -497,7 +497,7 @@ function Install-OfficeApp {
         Write-LabLog 'Microsoft 365 Apps installiert.'
     }
     catch {
-        Write-LabLog "WARNUNG: Microsoft 365 Apps nicht installiert: $($_.Exception.Message)"
+        Write-LabLog "WARNING: Microsoft 365 Apps nicht installiert: $($_.Exception.Message)"
         Set-Content -Path (Join-Path $LabRoot 'office-failed.txt') -Value $_.Exception.Message -Encoding ASCII
     }
 }
@@ -611,7 +611,7 @@ function Install-RemoteDesktopManager {
         Remove-Item -Path $marker -Force -ErrorAction SilentlyContinue
     }
     catch {
-        Write-LabLog "WARNUNG: Remote Desktop Manager nicht vollstaendig installiert: $($_.Exception.Message)"
+        Write-LabLog "WARNING: Remote Desktop Manager nicht vollstaendig installiert: $($_.Exception.Message)"
         Set-Content -Path $marker -Value $_.Exception.Message -Encoding ASCII
     }
 }
@@ -680,7 +680,7 @@ function Install-WinGetTool {
         Remove-Item -Path $marker -Force -ErrorAction SilentlyContinue
     }
     catch {
-        Write-LabLog "WARNUNG: winget-Pakete nicht vollstaendig installiert: $($_.Exception.Message)"
+        Write-LabLog "WARNING: winget-Pakete nicht vollstaendig installiert: $($_.Exception.Message)"
         Set-Content -Path $marker -Value $_.Exception.Message -Encoding ASCII
     }
 }
@@ -808,7 +808,7 @@ function Publish-RemoteConnection {
         $entryNames = $created[0].Substring(8).Split(',')
         Write-LabLog "RDM-Datenquelle $RdmWorkspaceFile angelegt: $($entryNames -join ', ')"
         foreach ($line in $output | Where-Object { $_ -like 'WEBERROR|*' }) {
-            Write-LabLog "WARNUNG: RDM-Web-Eintrag nicht angelegt: $($line.Substring(9))"
+            Write-LabLog "WARNING: RDM-Web-Eintrag nicht angelegt: $($line.Substring(9))"
         }
 
         $registerScript = Join-Path $RdmDataDir 'Register-LabWorkspace.ps1'
@@ -825,7 +825,7 @@ function Publish-RemoteConnection {
         return @($servers.Name) + @($web.Name | Where-Object { $entryNames -contains $_ })
     }
     catch {
-        Write-LabLog "WARNUNG: Verbindungen im Remote Desktop Manager nicht eingerichtet: $($_.Exception.Message)"
+        Write-LabLog "WARNING: Verbindungen im Remote Desktop Manager nicht eingerichtet: $($_.Exception.Message)"
         return @()
     }
 }
@@ -945,7 +945,7 @@ try {
     exit 0
 }
 catch {
-    Write-LabLog "FEHLER: $($_.Exception.Message)"
+    Write-LabLog "ERROR: $($_.Exception.Message)"
     Write-LabLog $_.ScriptStackTrace
     exit 1
 }

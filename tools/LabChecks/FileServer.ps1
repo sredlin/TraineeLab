@@ -27,7 +27,7 @@ Invoke-Check 'fs.samples' {
     if (-not (Test-Path -Path $statusFile)) { return 'PENDING', 'Generator noch nicht gestartet' }
     $status = Get-Content -Path $statusFile -Raw | ConvertFrom-Json
     $detail = '{0}: {1} von {2} GB, {3} Dateien (Stand {4})' -f $status.State, $status.WrittenGB, $status.TargetGB, $status.Files, $status.Updated
-    if ($status.State -ne 'fertig') { return 'PENDING', $detail }
+    if ($status.State -ne 'done') { return 'PENDING', $detail }
     $volume = Get-Volume -DriveLetter F
     $used = ($volume.Size - $volume.SizeRemaining) / $volume.Size * 100
     if ($used -lt $Lab.FileServerPercent - 10) { return 'FAIL', ('{0}; F: nur zu {1:N0} % belegt' -f $detail, $used) }

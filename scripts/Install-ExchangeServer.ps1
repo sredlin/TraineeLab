@@ -384,7 +384,7 @@ function Invoke-OrchestratePhase {
     Wait-SecondDomainController
     $pending = Get-PendingRebootReason
     if ($pending) {
-        Write-LabLog "Hinweis: Neustart ausstehend ($($pending -join ', ')). Exchange-Setup prueft das selbst."
+        Write-LabLog "Note: Neustart ausstehend ($($pending -join ', ')). Exchange-Setup prueft das selbst."
     }
 
     Invoke-InstallTask
@@ -494,7 +494,7 @@ function Enable-AdRecycleBin {
         Write-LabLog 'AD-Papierkorb aktiviert.'
     }
     catch {
-        Write-LabLog "WARNUNG: AD-Papierkorb nicht aktiviert: $($_.Exception.Message)"
+        Write-LabLog "WARNING: AD-Papierkorb nicht aktiviert: $($_.Exception.Message)"
     }
 }
 
@@ -508,7 +508,7 @@ function Assert-DomainControllerBuild {
     }
     catch {
         # Nur die Pruefung entfaellt; Marketplace-Images "latest" erfuellen die Bedingung.
-        Write-LabLog "WARNUNG: Build des DC $dcFqdn nicht pruefbar: $($_.Exception.Message)"
+        Write-LabLog "WARNING: Build des DC $dcFqdn nicht pruefbar: $($_.Exception.Message)"
         return
     }
     Write-LabLog "DC $dcFqdn hat Build $($build.Build).$($build.Ubr)."
@@ -531,7 +531,7 @@ function Wait-SecondDomainController {
         }
         catch {
             if ((Get-Date) -gt $deadline) {
-                Write-LabLog "WARNUNG: Zweiter DC $dc2 nach 30 Minuten nicht bereit ($($_.Exception.Message)), Exchange-Setup laeuft gegen den ersten DC."
+                Write-LabLog "WARNING: Zweiter DC $dc2 nach 30 Minuten nicht bereit ($($_.Exception.Message)), Exchange-Setup laeuft gegen den ersten DC."
                 return
             }
             Write-LabLog "Warte auf zweiten DC ${dc2}: $($_.Exception.Message)"
@@ -625,7 +625,7 @@ function Initialize-ExchangeConfiguration {
         Write-LabLog "Zertifikat $($certificate.Subject) ($thumbprint, gueltig bis $($certificate.NotAfter)) fuer IIS und SMTP aktiviert."
     }
     else {
-        Write-LabLog "WARNUNG: $pfxFile fehlt, Exchange nutzt weiter das selbstsignierte Zertifikat."
+        Write-LabLog "WARNING: $pfxFile fehlt, Exchange nutzt weiter das selbstsignierte Zertifikat."
     }
 
     # Interne und externe URLs
@@ -709,7 +709,7 @@ function Initialize-LabRecipient {
         }
     }
     catch {
-        Write-LabLog "WARNUNG: Beispielempfaenger unvollstaendig: $($_.Exception.Message)"
+        Write-LabLog "WARNING: Beispielempfaenger unvollstaendig: $($_.Exception.Message)"
     }
 }
 
@@ -726,7 +726,7 @@ function Initialize-LabMailboxLanguage {
             }
         }
         catch {
-            Write-LabLog "WARNUNG: Postfachsprache fuer $identity nicht gesetzt: $($_.Exception.Message)"
+            Write-LabLog "WARNING: Postfachsprache fuer $identity nicht gesetzt: $($_.Exception.Message)"
         }
     }
     Write-LabLog "Postfachsprache $($LanguageSetting.Culture) fuer $($identities.Count) Postfaecher gesetzt."
@@ -768,7 +768,7 @@ function Initialize-LabOutlookPolicy {
         }
     }
     catch {
-        Write-LabLog "WARNUNG: GPO '$name' nicht vollstaendig eingerichtet: $($_.Exception.Message)"
+        Write-LabLog "WARNING: GPO '$name' nicht vollstaendig eingerichtet: $($_.Exception.Message)"
     }
 }
 
@@ -789,7 +789,7 @@ function Move-LabClientComputer {
             }
         }
         if (-not $computer) {
-            Write-LabLog "WARNUNG: Client $ClientComputerName nicht gefunden, bitte selbst nach $target verschieben."
+            Write-LabLog "WARNING: Client $ClientComputerName nicht gefunden, bitte selbst nach $target verschieben."
             return
         }
         if ($computer.DistinguishedName -like "*,$target") {
@@ -800,7 +800,7 @@ function Move-LabClientComputer {
         Write-LabLog "Client $ClientComputerName nach $target verschoben."
     }
     catch {
-        Write-LabLog "WARNUNG: Client $ClientComputerName nicht verschoben: $($_.Exception.Message)"
+        Write-LabLog "WARNING: Client $ClientComputerName nicht verschoben: $($_.Exception.Message)"
     }
 }
 
@@ -923,7 +923,7 @@ function Publish-LabDesktop {
         Write-LabLog "Lab-Info und Verknuepfungen auf $desktop abgelegt."
     }
     catch {
-        Write-LabLog "WARNUNG: Lab-Info nicht abgelegt: $($_.Exception.Message)"
+        Write-LabLog "WARNING: Lab-Info nicht abgelegt: $($_.Exception.Message)"
     }
 }
 
@@ -953,7 +953,7 @@ function Register-LabPtrRecord {
         }
     }
     catch {
-        Write-LabLog "WARNUNG: PTR-Records nicht vollstaendig angelegt: $($_.Exception.Message)"
+        Write-LabLog "WARNING: PTR-Records nicht vollstaendig angelegt: $($_.Exception.Message)"
     }
 }
 
@@ -1009,7 +1009,7 @@ try {
     exit 0
 }
 catch {
-    Write-LabLog "FEHLER: $($_.Exception.Message)"
+    Write-LabLog "ERROR: $($_.Exception.Message)"
     Write-LabLog $_.ScriptStackTrace
     if ($Phase -eq 'Install') {
         Set-Content -Path $ResultFile -Value '1' -Encoding ASCII

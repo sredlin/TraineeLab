@@ -271,7 +271,7 @@ function Initialize-LabSite {
         Invoke-WithRetry -Activity 'AD-Standorte' -Attempts 5 -DelaySeconds 60 -ScriptBlock { Invoke-LabSiteSetup -Site $site -Subnets $subnets }
     }
     catch {
-        Write-LabLog "WARNUNG: AD-Standorte nicht vollstaendig eingerichtet: $($_.Exception.Message)"
+        Write-LabLog "WARNING: AD-Standorte nicht vollstaendig eingerichtet: $($_.Exception.Message)"
     }
 }
 
@@ -598,7 +598,7 @@ try {
     exit 0
 }
 catch {
-    Write-LabLog "FEHLER: $($_.Exception.Message)"
+    Write-LabLog "ERROR: $($_.Exception.Message)"
     Write-LabLog $_.ScriptStackTrace
     exit 1
 }

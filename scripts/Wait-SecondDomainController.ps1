@@ -142,7 +142,7 @@ try {
         }
         if (-not $reason) { break }
         if ((Get-Date) -gt $deadline) {
-            Write-LabLog "FEHLER: $SecondDc nach $TimeoutMinutes Minuten nicht bereit: $reason"
+            Write-LabLog "ERROR: $SecondDc nach $TimeoutMinutes Minuten nicht bereit: $reason"
             Write-SecondDcLogTail -Credential $credential
             exit 1
         }
@@ -154,6 +154,6 @@ try {
     exit 0
 }
 catch {
-    Write-LabLog "FEHLER: $($_.Exception.Message)"
+    Write-LabLog "ERROR: $($_.Exception.Message)"
     exit 1
 }

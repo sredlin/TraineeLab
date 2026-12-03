@@ -347,7 +347,7 @@ function Save-LabTool {
             Write-LabLog "$($tool.Name) nach $ToolsDir geladen."
         }
         catch {
-            Write-LabLog "WARNUNG: $($tool.Name) nicht geladen: $($_.Exception.Message)"
+            Write-LabLog "WARNING: $($tool.Name) nicht geladen: $($_.Exception.Message)"
         }
     }
 }
@@ -392,7 +392,7 @@ function Install-LabSoftware {
         $status = Invoke-WinGetInstall -Ids @($RequiredPackages | ForEach-Object { $_.Id })
     }
     catch {
-        Write-LabLog "WARNUNG: winget nicht nutzbar: $($_.Exception.Message)"
+        Write-LabLog "WARNING: winget nicht nutzbar: $($_.Exception.Message)"
     }
 
     foreach ($package in $RequiredPackages) {
@@ -534,7 +534,7 @@ function Request-LabCertificate {
     }
     catch {
         # Nicht fatal: Exchange laeuft mit dem selbstsignierten Zertifikat weiter.
-        Write-LabLog "WARNUNG: Let's-Encrypt-Zertifikat konnte nicht erstellt werden: $($_.Exception.Message)"
+        Write-LabLog "WARNING: Let's-Encrypt-Zertifikat konnte nicht erstellt werden: $($_.Exception.Message)"
         Set-Content -Path (Join-Path $LabRoot 'letsencrypt-failed.txt') -Value $_.Exception.Message -Encoding ASCII
     }
 }
@@ -554,7 +554,7 @@ try {
     exit 0
 }
 catch {
-    Write-LabLog "FEHLER: $($_.Exception.Message)"
+    Write-LabLog "ERROR: $($_.Exception.Message)"
     Write-LabLog $_.ScriptStackTrace
     exit 1
 }

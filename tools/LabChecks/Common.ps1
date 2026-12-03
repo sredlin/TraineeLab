@@ -44,13 +44,15 @@ function Test-RebootPending {
 }
 
 function Invoke-CommonCheck {
-    # Pruefungen fuer jede Lab-VM: Logs ohne WARNUNG/FEHLER, Gebietsschema, optional Update-Lauf und Lab-Info.
+    # Pruefungen fuer jede Lab-VM: Logs ohne WARNING/ERROR, Gebietsschema, optional Update-Lauf und Lab-Info.
     param([switch] $UpdateRun, [switch] $LabInfo)
 
     Invoke-Check 'logs' {
+        # Only lines written by the lab scripts: timestamp, optional [phase], then the marker. Logs of MSI, Burn
+        # or Exchange setup in the same folder contain WARNING:/ERROR: of their own.
         $hits = @(Get-ChildItem -Path (Join-Path $LabRoot 'Logs') -Filter '*.log' -ErrorAction SilentlyContinue |
-                Select-String -Pattern '(WARNUNG|FEHLER):' -CaseSensitive)
-        if (-not $hits) { return 'OK', 'keine WARNUNG/FEHLER' }
+                Select-String -Pattern '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (\[[^\]]*\] )?(WARNING|ERROR): ' -CaseSensitive)
+        if (-not $hits) { return 'OK', 'no WARNING/ERROR' }
         $first = @($hits | Select-Object -First 2 | ForEach-Object { '{0}:{1} {2}' -f $_.Filename, $_.LineNumber, $_.Line.Trim() })
         'FAIL', ('{0} Treffer: {1}' -f $hits.Count, ($first -join ' || '))
     }

@@ -105,7 +105,7 @@ foreach ($step in 'Clear-OldLogFile', 'Invoke-CertificateRenewal') {
     }
     catch {
         $failed = $true
-        Write-LabLog "FEHLER in ${step}: $($_.Exception.Message)"
+        Write-LabLog "ERROR in ${step}: $($_.Exception.Message)"
     }
 }
 
