@@ -72,6 +72,16 @@ function ConvertTo-PsLiteral {
     '@{ ' + ($pairs -join '; ') + ' }'
 }
 
+function Get-LabDomain {
+    # AD-Domain wie im Template: aus dem DC-Modul desselben Deployments (gleiche correlationId, steht ab dessen Start
+    # fest; ein Modul eines frueheren Labs in der Gruppe zaehlt nicht), sonst aus der Ausgabe adDomain des fertigen
+    # Deployments. Leer, solange beides fehlt.
+    param([Parameter(Mandatory)] $Main, [object[]] $Deployments)
+    $dcModule = @($Deployments | Where-Object { $_.name -eq 'domain-controller' -and $_.properties.correlationId -eq $Main.properties.correlationId }) | Select-Object -First 1
+    if ($dcModule) { return "$($dcModule.properties.parameters.domainName.value)" }
+    "$($Main.properties.outputs.adDomain.value)"
+}
+
 function Get-LabContext {
     $deployments = @(Invoke-Az -Arguments @('deployment', 'group', 'list', '-g', $ResourceGroup))
     $main = $deployments | Where-Object { $_.properties.parameters.trainee } | Sort-Object { [datetime]$_.properties.timestamp } -Descending | Select-Object -First 1
@@ -82,12 +92,13 @@ function Get-LabContext {
     $finalSize = "$($p.fileServerFinalVmSize.value)"
     # Wie in main.bicep: keine Verkleinerung bei gleicher Groesse oder wenn schon eine B-Serie bereitgestellt wird.
     $resizeTo = if ($finalSize -eq $vmSize -or $vmSize.StartsWith('Standard_B')) { '' } else { $finalSize }
+    $domain = Get-LabDomain -Main $main -Deployments $deployments
     [pscustomobject]@{
         Deployment           = $main
         Deployments          = $deployments
         Trainee              = $trainee
         Language             = "$($p.labLanguage.value)"
-        Domain               = "$trainee.intern"
+        Domain               = $domain
         Public               = "$trainee.$($p.parentDnsZoneName.value)"
         ParentZone           = "$($p.parentDnsZoneName.value)"
         ParentResourceGroup  = "$($p.parentDnsZoneResourceGroup.value)"
@@ -205,13 +216,19 @@ function Get-VmResult {
 
 $lab = Get-LabContext
 Write-Output ('Lab {0} ({1}), Deployment {2}, Sprache {3}, DC02 {4}, Client {5}, Fileserver {6}' -f $lab.Trainee, $ResourceGroup, $lab.Deployment.name, $lab.Language, $lab.SecondDc, $lab.Client, $lab.FileServer)
-$targets = @(Get-VmTarget -Lab $lab)
 $deadline = (Get-Date).AddMinutes($WaitMinutes)
 
 while ($true) {
     $azure = @(Get-AzureResult -Lab $lab)
     $running = @(Invoke-Az -Arguments @('vm', 'list', '-d', '-g', $ResourceGroup) | Where-Object { $_.powerState -eq 'VM running' } | ForEach-Object name)
-    $results = $azure + @(Get-VmResult -Targets $targets -RunningVms $running)
+    $results = $azure
+    if ($lab.Domain) {
+        # Ziele je Durchlauf neu: der Kontext (Domain, Deployment) kann sich seit dem Start geaendert haben.
+        $results += @(Get-VmResult -Targets @(Get-VmTarget -Lab $lab) -RunningVms $running)
+    }
+    else {
+        $results += ConvertTo-CheckResult 'Azure' 'domain' 'PENDING' 'AD-Domain noch unbekannt: DC-Modul nicht gestartet'
+    }
     Write-Output ''
     Write-Output ('Stand {0:yyyy-MM-dd HH:mm}' -f (Get-Date))
     $results | Sort-Object Target, Id | Format-Table -Property State, Target, Id, Detail -AutoSize -Wrap | Out-String -Width 220 | Write-Output

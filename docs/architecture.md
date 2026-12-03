@@ -36,7 +36,7 @@ flowchart LR
 
 | Resource | Details |
 | --- | --- |
-| Domain controller | `Standard_B2ms`, Windows Server 2025, forest `<k>.intern` (functional level 2016), NTDS/SYSVOL on a separate data disk (host cache None), no public IP |
+| Domain controller | `Standard_B2ms`, Windows Server 2025, forest `<k>.internal` (functional level 2016), NTDS/SYSVOL on a separate data disk (host cache None), no public IP |
 | Second DC (optional) | `deploySecondDc = true`: `<K>-DC02` with the same specification, built and promoted in parallel with the first DC; the VNet DNS then points to both DCs |
 | Exchange server | `Standard_E4s_v5` (32 GB RAM), Windows Server 2025, Exchange Server SE (Mailbox), OS and data disk **Premium SSD**, database and logs on a ReFS data disk |
 | Windows 11 client | `deployClient = true` (default): `<K>-CL01`, `Standard_B2ms`, Windows 11 Enterprise with a German user interface (`labLanguage = en`: English user interface with British formats; keyboard always German), Microsoft 365 Apps (de-de or en-gb, without Access/Publisher/Teams), Visual Studio Code (winget, updated daily), domain member in `OU=Computers` of the head office, own public IP for RDP, updates itself (restarts only outside 06:00–23:00). Entry point to the lab: Devolutions Remote Desktop Manager Free with ready-made RDP connections to all lab servers (domain admin, for every user on the client) |

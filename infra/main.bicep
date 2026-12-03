@@ -7,7 +7,7 @@ targetScope = 'resourceGroup'
 // Parameter
 // ---------------------------------------------------------------------------------------------
 
-@description('Initials of the trainee (3 letters a-z, e.g. abc). Used for names such as vm-abc-dc01 and ABC-DC01, the AD domain abc.intern and the subdomain abc.lab.example.com when parentDnsZoneName is lab.example.com.')
+@description('Initials of the trainee (3 letters a-z, e.g. abc). Used for names such as vm-abc-dc01 and ABC-DC01, the AD domain abc.internal and the subdomain abc.lab.example.com when parentDnsZoneName is lab.example.com.')
 @minLength(3)
 @maxLength(3)
 param trainee string
@@ -212,7 +212,8 @@ var shutdownIsTime = shutdownIsDigits ? int(substring(autoShutdownTime, 0, 2)) <
 var shutdownTime = shutdownIsTime ? autoShutdownTime : fail('autoShutdownTime: "${autoShutdownTime}" is not a time in HHmm format, e.g. 1900 for 7 pm')
 
 var traineeUpper = toUpper(traineeLower)
-var adDomainName = '${traineeLower}.intern'
+// .internal ist von der ICANN fuer private Netze reserviert (2024) und wird nie oeffentlich vergeben.
+var adDomainName = '${traineeLower}.internal'
 var publicDomainName = '${traineeLower}.${parentDnsZoneName}'
 var companyOu = 'LEARN-${traineeLower}'
 
