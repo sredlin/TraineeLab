@@ -13,7 +13,7 @@ jobs:
     name: Bicep (Lint, Build, Abgleich)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Gleiche Version wie beim lokalen Build, sonst unterscheidet sich die Generator-Metadaten im JSON.
       - name: Bicep installieren
@@ -34,7 +34,7 @@ jobs:
     name: PowerShell (Analyzer, Pester)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Module installieren
         shell: pwsh
@@ -58,7 +58,7 @@ jobs:
     name: Windows PowerShell 5.1 (Analyzer, Pester)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Module installieren
         shell: powershell
