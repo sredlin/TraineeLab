@@ -55,7 +55,7 @@
     # Home folders: Home\<SamAccountName>, user Modify and owner, AD attributes HomeDrive/HomeDirectory.
     HomeFolders          = @{ Path = 'Home'; Share = 'Home$'; DriveLetter = 'H:' }
 
-    # Deliberate legacy issues for chapter 8 of the exercises (find, assess, fix).
+    # Deliberate legacy issues for trainees to find, assess and fix.
     Legacy               = @(
         # Single user directly in the ACL instead of through a group.
         @{ Type = 'UserAce'; Path = 'Abteilungen\Buchhaltung\Reisekosten'; Principal = 'KAnders'; Rights = 'M' }
