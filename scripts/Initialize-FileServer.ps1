@@ -20,7 +20,7 @@
       - global groups GG-* with members and domain local groups DL-FS-<area>-M/-R (AGDLP)
       - NTFS permissions by SID, SMB shares with access-based enumeration (ABE)
       - home folders Home\<user> with owner and the AD attributes HomeDrive/HomeDirectory
-      - deliberate legacy issues from FileServer.psd1 (chapter 8 of the exercises)
+      - deliberate legacy issues from FileServer.psd1 (for trainees to find, assess and fix)
       - one-time update task (Update-LabServer.ps1) and Lab-Info.txt on the public desktop
       - optional task TraineeLab-FileServerResize: shrinks the VM after the sample documents and updates
         to FinalVmSize (Resize-FileServer.ps1, managed identity of the VM)
