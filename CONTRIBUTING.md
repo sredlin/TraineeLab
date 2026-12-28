@@ -76,7 +76,13 @@ Try the generator locally (Windows PowerShell 5.1, without Azure):
 
 ## Checks
 
-The CI runs the same checks on Linux with pwsh 7 and on Windows PowerShell 5.1. `tests/Hardening.Tests.ps1` covers the error classes found in test deployments: Run Command parameters against the scripts, arguments of scheduled tasks, format strings of the lab info, stderr of native commands under 5.1, time limits, DPAPI. `tests/Docs.Tests.ps1` checks links and anchors in the Markdown files outside `.claude` and in the issue forms, including links to files and templates of this repository, and the language layout: German and English folders only in `scripts/data` and `training`, no language switcher elsewhere, and mirrored training content in `training/de` and `training/en`.
+The *Markdown (markdownlint-cli2)* job checks the style of all Markdown files outside `.claude/`, including the pull request templates. With Node.js and npm installed, run this command from the repository root.
+
+```bash
+npx markdownlint-cli2@0.24.2 "**/*.md"
+```
+
+The CI runs the PowerShell checks on Linux with pwsh 7 and on Windows PowerShell 5.1. `tests/Hardening.Tests.ps1` covers the error classes found in test deployments: Run Command parameters against the scripts, arguments of scheduled tasks, format strings of the lab info, stderr of native commands under 5.1, time limits, DPAPI. `tests/Docs.Tests.ps1` checks links and anchors in the Markdown files outside `.claude` and in the issue forms, including links to files and templates of this repository, and the language layout: German and English folders only in `scripts/data` and `training`, no language switcher elsewhere, and mirrored training content in `training/de` and `training/en`.
 
 ```powershell
 'scripts', 'tools' | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 }

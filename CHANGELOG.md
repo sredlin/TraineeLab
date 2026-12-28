@@ -6,6 +6,12 @@ Notable changes to TraineeLab. The lab has no releases: the *Deploy to Azure* bu
 
 The history starts with the rebuild on 2026-11-22. The earlier Exchange 2016 lab (2019 to 2023) is not covered.
 
+## 2026-12-28
+
+### Added
+
+- Every pull request now checks Markdown style with `markdownlint-cli2`. See [Checks](CONTRIBUTING.md#checks) to run it locally.
+
 ## 2026-12-03
 
 ### Changed

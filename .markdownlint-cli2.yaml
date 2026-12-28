@@ -1,0 +1,22 @@
+ignores:
+  - ".claude/**"
+
+config:
+  MD013: false
+
+overrides:
+  # Different dates can have the same section, but not twice under one date.
+  - filter:
+      - "CHANGELOG.md"
+    combine: merge
+    config:
+      MD024:
+        siblings_only: true
+  # GitHub supplies the pull request title above the template.
+  - filter:
+      - ".github/pull_request_template.md"
+      - ".github/PULL_REQUEST_TEMPLATE/*.md"
+    combine: merge
+    config:
+      MD041:
+        level: 2
